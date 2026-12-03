@@ -37,7 +37,8 @@ const calculateVariables = (data) => {
 
         if (
           (data.pH < pHRange.upper && data.pH >= pHRange.lower) ||
-          (typeof data.bicarbonate !== undefined &&
+          //only a numeric bicarbonate counts: null would otherwise coerce to 0 and match every level
+          (typeof data.bicarbonate === "number" &&
             data.bicarbonate < bicarbonateBelow)
         ) {
           return levelConfig.severity;
@@ -76,11 +77,22 @@ const calculateVariables = (data) => {
      */
     const working = () => {
       if (!val) return false;
-      let working = `pH [${data.pH}] is [>=${config.severity[val].pHRange.lower} and <${config.severity[val].pHRange.upper}] `;
-      if (data.bicarbonate)
-        working += `or bicarbonate [${data.bicarbonate}] is [<${config.severity[val].bicarbonateBelow}mmol/L] `;
-      working += `==> ${val}`;
-      return working;
+      //state only the criteria that met the selected severity level (same tests as checkSeverityLevel),
+      //so the working never claims a value is in a range it is not
+      const { pHRange, bicarbonateBelow } = config.severity[val];
+      const criteriaMet = [];
+      if (data.pH < pHRange.upper && data.pH >= pHRange.lower)
+        criteriaMet.push(
+          `pH [${data.pH}] is [>=${pHRange.lower} and <${pHRange.upper}]`
+        );
+      if (
+        typeof data.bicarbonate === "number" &&
+        data.bicarbonate < bicarbonateBelow
+      )
+        criteriaMet.push(
+          `bicarbonate [${data.bicarbonate}] is [<${bicarbonateBelow}mmol/L]`
+        );
+      return `${criteriaMet.join(" and ")} ==> ${val}`;
     };
 
     return {

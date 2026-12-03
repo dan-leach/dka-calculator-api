@@ -51,20 +51,24 @@ function handleError(
 
   // Send email alert if unexpected error
   if (statusCode === 500) {
-    html = `
+    const html = `
           <p>route: ${route}<br>
           errorMessage: ${error.message}<br>
           errorTime: ${errorTime}<br>
           info: [${info.join(" | ")}]<br>
           </p>
         `;
+    //sendMail is async: catch failures so they are logged rather than becoming
+    //an unhandled rejection that terminates the process
     sendMail(
       config.author.email,
       "DKA Calculator status 500 error report",
       html
+    ).catch((mailError) =>
+      console.error(errorTime, "Failed to send error report email", mailError)
     );
   }
-  
+
   console.error(" ");
 }
 
@@ -81,7 +85,8 @@ function handleError(
  */
 const sendMail = async (email, subject, html) => {
   const config = require("../config.json");
-  if (config.underDevelopment) {
+  //config.underDevelopment was never set, so this check previously never fired
+  if (process.env.NODE_ENV === "development") {
     console.error("Dev mode active: error email notifications disabled");
     return false;
   }

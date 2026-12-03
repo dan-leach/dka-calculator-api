@@ -125,7 +125,29 @@ const calculateRules = [
     })
     .withMessage(
       `pH must be in range ${config.validation.pH.min} to ${config.validation.pH.max}.`
-    ),
+    )
+    .bail()
+    .custom((pH, { req }) => {
+      //at least one of pH or bicarbonate must meet the diagnostic threshold for DKA,
+      //using the mild severity limits from config.json (the least severe DKA grade)
+      const { pHRange, bicarbonateBelow } = config.severity.mild;
+      const bicarbonate = req.body.bicarbonate;
+      const pHMeetsThreshold = pH < pHRange.upper;
+      const bicarbonateMeetsThreshold =
+        typeof bicarbonate === "number" &&
+        Number.isFinite(bicarbonate) &&
+        bicarbonate < bicarbonateBelow;
+      if (!pHMeetsThreshold && !bicarbonateMeetsThreshold) {
+        throw new Error(
+          `pH of ${pH} and bicarbonate of ${
+            typeof bicarbonate === "number" ? bicarbonate + " mmol/L" : "[not provided]"
+          } does not meet the diagnostic threshold for DKA (pH below ${
+            pHRange.upper
+          } or bicarbonate below ${bicarbonateBelow} mmol/L).`
+        );
+      }
+      return true;
+    }),
 
   check("bicarbonate")
     .optional()

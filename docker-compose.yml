@@ -1,0 +1,34 @@
+# Local development database only. Never used in production.
+# Mirrors Kualo: MySQL 8.0.46, latin1 server charset, non-strict sql_mode.
+# Values come from .env (created by `npm run setup`), which compose reads automatically.
+name: dka-calculator-api
+
+services:
+  db:
+    image: mysql:8.0.46
+    command:
+      - --character-set-server=latin1
+      - --collation-server=latin1_swedish_ci
+      - --sql-mode=NO_ENGINE_SUBSTITUTION
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run npm run setup first}
+      MYSQL_DATABASE: ${DB_NAME:-dkacalcu_dka_database}
+      SELECT_USER: ${selectUser}
+      SELECT_KEY: ${selectKey}
+      INSERT_USER: ${insertUser}
+      INSERT_KEY: ${insertKey}
+    ports:
+      # bound to this machine only
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
+    volumes:
+      - dka-db-data:/var/lib/mysql
+      # run once, when the data volume is first created (npm run db:reset re-runs them)
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  dka-db-data:

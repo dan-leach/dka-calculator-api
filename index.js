@@ -12,6 +12,9 @@
  * @requires ./modules/handleError - Error logging and notifications
  */
 
+//load .env (local development only) and apply safety checks before anything reads process.env
+require("./modules/loadEnv");
+
 const express = require("express");
 var cors = require("cors");
 const bodyParser = require("body-parser");
@@ -72,7 +75,8 @@ app.get("/", (req, res) => {
  */
 app.get("/config", (req, res) => {
   try {
-    const config = require("./config.json");
+    //clone so the cached config.json module shared with other modules is not mutated
+    const config = structuredClone(require("./config.json"));
 
     config.api.version = process.env.version;
     config.api.lastUpdated = process.env.lastUpdated;
@@ -154,6 +158,7 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
           "Check weight within limit failed",
           res
         );
+        return; //stop processing: the episode must not be stored
       }
     }
 
@@ -179,6 +184,7 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
           "Failed to perform calculations",
           res
         );
+        return; //stop processing: the episode must not be stored
       }
     } else {
       calculations = "not done for retrospective episodes";
@@ -283,11 +289,18 @@ app.get("/decrypt", async (req, res) => {
   try {
     const { decrypt } = require("./modules/decrypt");
 
+    //query string values are strings, so "false" must not be treated as truthy
+    const queryFlag = (value) => value === "true" || value === "1";
+
+    //decrypt runs in the background; catch failures so they are logged rather
+    //than becoming an unhandled rejection that terminates the process
     decrypt(
       req.query.decryptID,
       req.query.centre,
-      req.query.includeTests,
-      req.query.forceLiveTables
+      queryFlag(req.query.includeTests),
+      queryFlag(req.query.forceLiveTables)
+    ).catch((error) =>
+      handleError(error, 500, "/decrypt", "Decrypt run failed", null)
     );
 
     res.json("Decrypt run");
@@ -546,8 +559,10 @@ app.post("/update", updateRules, validateRequest, async (req, res) => {
     //get the IP address of the client request
     const clientIP = req.ip;
 
-    //get the imdDecile from the postcode
-    const imdDecile = await getImdDecile(data.patientPostcode);
+    //get the imdDecile from the postcode (optional: the user may opt out of providing one)
+    const imdDecile = data.patientPostcode
+      ? await getImdDecile(data.patientPostcode)
+      : null;
 
     const encryptedData = encrypt({
       imdDecile,
@@ -648,13 +663,14 @@ app.use("*", (req, res) => {
  * @function listen
  * @summary Starts the Express server.
  *
- * @description This function starts the Express server on the specified port (3000).
+ * @description This function starts the Express server on process.env.PORT (default 3000), optionally bound
+ * to process.env.HOST (default: all interfaces, as before).
  * Once the server is running, it listens for incoming requests and logs a message to the console indicating the server's status.
- *
- * @param {number} 3000 - The port number the server listens on.
  *
  * @returns {void}
  */
-app.listen(3000, () => {
-  console.log("Server is running on port 3000");
+const port = Number(process.env.PORT) || 3000;
+const host = process.env.HOST || undefined;
+app.listen(port, host, () => {
+  console.log(`Server is running on port ${port}`);
 });

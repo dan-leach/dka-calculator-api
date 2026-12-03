@@ -3,10 +3,21 @@ const path = require("path");
 
 /**
  * Sanitizes and formats the postcode, then queries the database for IMD data.
- * @param {Object} data - The data object containing the patient postcode.
+ *
+ * Failures reject with an Error (never a plain string), so callers and
+ * handleError can report error.message.
+ *
+ * @param {string} unformattedPostcode - The patient postcode, with or without a space.
  * @returns {Promise<number|null>} - The IMD decile or null if not found.
+ * @throws {Error} If the postcode is not a non-empty string, the IMD database cannot be opened, or the query fails.
  */
 async function getImdDecile(unformattedPostcode) {
+  if (typeof unformattedPostcode !== "string" || !unformattedPostcode.trim()) {
+    throw new Error(
+      `IMD lookup requires a postcode string, received [${typeof unformattedPostcode}]`
+    );
+  }
+
   const formatPostcode = (postcode) => {
     postcode = postcode.replace(/\s+/g, "").toUpperCase();
     return postcode.slice(0, -3) + " " + postcode.slice(-3);
@@ -14,20 +25,14 @@ async function getImdDecile(unformattedPostcode) {
 
   const postcode = formatPostcode(unformattedPostcode);
 
-  return new Promise((resolve, reject) => {
-    // Open the database connection
-    const db = new sqlite3.Database(
-      path.join(__dirname, "./imd.sqlite3"),
-      sqlite3.OPEN_READONLY,
-      (err) => {
-        if (err) {
-          return reject("Connection failed: " + err.message);
-        }
-      }
-    );
+  //IMD_DB_PATH (relative to the project root) lets local development use the
+  //synthetic fixture; unset, the real modules/imd.sqlite3 is used as before
+  const dbPath = process.env.IMD_DB_PATH
+    ? path.resolve(__dirname, "..", process.env.IMD_DB_PATH)
+    : path.join(__dirname, "./imd.sqlite3");
 
-    // Prepare the query
-    const query = `
+  // Prepare the query
+  const query = `
       SELECT
         onspd.pcds,
         imd.lsoa_name_11,
@@ -42,14 +47,32 @@ async function getImdDecile(unformattedPostcode) {
       LIMIT 1
     `;
 
-    // Execute the query
-    db.get(query, [postcode], (err, row) => {
-      if (err) {
-        db.close(() => reject("Query failed: " + err.message));
-      } else {
-        const imdDecile = row ? parseInt(row.imd_decile, 10) : null;
-        db.close(() => resolve(imdDecile));
+  return new Promise((resolve, reject) => {
+    // Open the database connection; only query once it has opened successfully
+    const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY, (openErr) => {
+      if (openErr) {
+        reject(
+          new Error(`IMD database connection failed: ${openErr.message}`, {
+            cause: openErr,
+          })
+        );
+        return;
       }
+
+      // Execute the query
+      db.get(query, [postcode], (queryErr, row) => {
+        db.close(() => {
+          if (queryErr) {
+            reject(
+              new Error(`IMD query failed: ${queryErr.message}`, {
+                cause: queryErr,
+              })
+            );
+          } else {
+            resolve(row ? parseInt(row.imd_decile, 10) : null);
+          }
+        });
+      });
     });
   });
 }
