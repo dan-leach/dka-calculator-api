@@ -162,13 +162,11 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
       }
     }
 
-    //limit decimal age to 2 decimal places after checkWeighWithinLimit
-    data.patientAge = data.patientAge.toFixed(2);
-
     //get the IP address of the client request
     const clientIP = req.ip;
 
     //perform the calculations and check for errors
+    //(uses the unrounded age, so the +3SD weight row matches the client's)
     let calculations;
     if (!data.retrospectiveEpisode) {
       calculations = calculateVariables(data);
@@ -189,6 +187,12 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
     } else {
       calculations = "not done for retrospective episodes";
     }
+
+    //limit decimal age to 2 decimal places for storage, after checkWeightWithinLimit and calculateVariables
+    data.patientAge = data.patientAge.toFixed(2);
+
+    //values taken from the calculations; null for retrospective episodes (no calculations are done)
+    const calculated = typeof calculations === "object";
 
     //set undefined optional values to null
     data.bicarbonate = data.bicarbonate || null;
@@ -218,14 +222,17 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
       patientSex: data.patientSex,
       pH: data.pH,
       weight: data.weight,
+      weightUsed: calculated ? calculations.weight.used : null,
+      guidelineVersion: calculated ? calculations.guidelineVersion : null,
       calculations: calculations,
       bicarbonate: data.bicarbonate,
       glucose: data.glucose,
       ketones: data.ketones,
       weightLimitOverride: data.weightLimitOverride,
-      use2SD: data.use2SD,
       shockPresent: data.shockPresent,
-      insulinRate: data.insulinRate,
+      insulinRate: calculated
+        ? calculations.insulinRate.unitsPerKgPerHour
+        : null,
       preExistingDiabetes: data.preExistingDiabetes,
       insulinDeliveryMethod: data.insulinDeliveryMethod,
       ethnicGroup: data.ethnicGroup,

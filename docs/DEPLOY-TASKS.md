@@ -14,22 +14,47 @@ Do these in order with the next deploy of `development` to production.
 1. **Back up the database.** phpMyAdmin → `dkacalcu_dka_database` → Export →
    Custom → structure **and** data, all tables.
 
-2. **Convert tables to utf8mb4.** Run
+2. **Final clinical check of the +3SD weight tables (Dan).** Before deploying,
+   check `weightLimits3SD` in `config.json` against the 2026 guideline's +3SD weight
+   for age table (section 13.6), row by row for both sexes: 37 rows each, ages 0
+   to 18 in half years, as `[age in years, kg]`. They were entered from the values
+   you supplied with the 2026 change. The calculations use the row at or below the child's age,
+   and ages 18 and over use the 18-year row. The client form shows the same table.
+   On 06/12/2026 a script compared them with the tables in
+   `docs/2026-12-03 Draft BSPED DKA Guideline 2026.docx`: all 74 values matched.
+   Recheck against the final published guideline if it differs from that draft.
+
+3. **Update the decrypt tables for the 2026 calculations: BEFORE deploying the API.**
+   Run
+   [`db/migrations/kualo/2026-12-06-2026-guideline-decrypt-columns.sql`](../db/migrations/kualo/2026-12-06-2026-guideline-decrypt-columns.sql)
+   in phpMyAdmin (SQL tab). Run the pre-check query on its own first.
+   - It lets `tbl_decrypt.use2SD`, `tbl_decrypt.insulinRate` and
+     `tbl_decrypt_streamlined.insulinRate` be NULL. Without this, `/decrypt` fails on
+     the first 2026 episode, because `use2SD` is no longer sent, and on retrospective
+     episodes, whose `insulinRate` is now null.
+   - It adds `weight`, `weightUsed` and `guidelineVersion` to `tbl_decrypt`, and
+     `weight` and `weightUsed` to `tbl_decrypt_streamlined`.
+   - Only the two decrypt output tables change; the source data tables are untouched.
+     Either order with the utf8mb4 migration works. Already applied locally.
+
+4. **Convert tables to utf8mb4.** Run
    [`db/migrations/kualo/2026-12-03-utf8mb4.sql`](../db/migrations/kualo/2026-12-03-utf8mb4.sql)
    in phpMyAdmin (SQL tab). Run the pre-check query on its own first and stop if
    any `*_v2` table is missing. Independent of the code, so it can run before or
    after the deploy. Already applied locally.
 
-3. **Deploy the API** (both `api` and `dev-api` apps), then **Run NPM Install** in
+5. **Deploy the API** (both `api` and `dev-api` apps), then **Run NPM Install** in
    *Setup Node.js App* for each. This adds `dotenv` and removes the unused `mysql`
    package. It also reinstalls `sqlite3` under Node 26 (Kualo was upgraded from
    Node 20). Restart the app.
    - Do **not** upload a `.env` file. The hosted apps keep using the variables set
      in cPanel.
 
-4. **Deploy the client at the same time as the API.** They depend on each other's
+6. **Deploy the client at the same time as the API.** They depend on each other's
    changes. For example, the new client omits an empty postcode on retrospective
-   audit submission, and the old API returns a 500 for that.
+   audit submission, and the old API returns a 500 for that. The 2026 calculations
+   change the `/calculate` response shape: the old client cannot read the new
+   response, and the new client refuses a response without `guidelineVersion: "2026"`.
    - The client now calls `https://api.dka-calculator.co.uk/` directly from every
      build, including any build uploaded to the hosted dev site. To build for
      dev-api instead, set `VITE_API_URL=https://dev-api.dka-calculator.co.uk/`
@@ -37,17 +62,26 @@ Do these in order with the next deploy of `development` to production.
    - The client no longer uses `/api-proxy`. Any `/api-proxy` rewrite or proxy
      rule on the Kualo sites (e.g. in `.htaccess`) is now unused and can be removed.
 
-5. **Smoke test** (on `dev-api`/`dev.` first, then production):
+7. **Smoke test** (on `dev-api`/`dev.` first, then production):
    - `GET /config` loads, and `underDevelopment` is `true` on dev-api and `false` on api.
    - A test episode with a postcode completes on dev. This shows `sqlite3`/IMD
      works under Node 26.
    - A retrospective audit submission with "I don't have a postcode" ticked succeeds.
    - A pH 7.35 / no bicarbonate episode is rejected with a 400 message (not a 500)
      and sends no error email.
+   - `GET /config` includes `weightLimits3SD`, `guidelineVersion: "2026"` and
+     `validation.weight.max` 150.
+   - A test episode for a boy aged 17.2, 140 kg, pH 6.9, not shocked, generates a care
+     pathway with weight used 105.71 kg, initial fluids 1000 mL, starting fluid rate
+     333.3 mL/hour and insulin 5.29 Units/hour.
 
-6. **Re-run `/decrypt`** to rebuild `tbl_decrypt` and `tbl_decrypt_streamlined`.
+8. **Re-run `/decrypt`** to rebuild `tbl_decrypt` and `tbl_decrypt_streamlined`.
    Rows decrypted before 03/12/2026 have `insulinRate` = 0. Each run now empties
-   both tables first.
+   both tables first. Check the new `weight`, `weightUsed` and `guidelineVersion`
+   columns. `weight` is filled for all episodes. `weightUsed` is null for episodes
+   before the 2026 deploy. `guidelineVersion` is "2021" for earlier calculated
+   episodes and null for retrospective episodes. `use2SD` is null for 2026 episodes, and `insulinRate` is null
+   for 2026 retrospective episodes.
 
 ### Behaviour changes in this deploy (for the changelog)
 
@@ -70,6 +104,51 @@ Do these in order with the next deploy of `development` to production.
   rejects `null`.
 - Client: API calls go straight to the API (no proxy); the target is set in
   `src/assets/fetchConfig.js` and can be overridden with `VITE_API_URL`.
+
+#### 2026 BSPED guideline calculations
+
+The 2021 calculations are replaced, not kept alongside.
+
+- **Weight used:** every weight-based value uses the lower of the actual weight and
+  the +3SD weight for age and sex (`config.weightLimits3SD`, row at or below the age,
+  18-year row for 18 and over). The old 75 kg weight cap and all other 2021 caps are removed.
+- **Shock bolus:** 10 mL/kg, maximum 500 mL (was 750 mL). Not subtracted from the deficit.
+- **Initial fluids (new):** 10 mL/kg, maximum 1000 mL. Subtracted from the deficit
+  unless shocked (replaces "bolus subtracted from the deficit").
+- **Deficit:** 5% / 5% / 10% (mild / moderate / severe), unchanged; no maximum (was
+  3750 / 7500 mL), replaced over 48 hours.
+- **Maintenance:** Holliday–Segar over 24 hours; no maximum (was 2600 mL/day).
+- **Insulin:** fixed at 0.05 Units/kg/hour; no maximum (was 0.05 or 0.1 chosen by
+  the clinician, capped at 3.75 / 7.5 Units/hour). `insulinRate` in the request is ignored.
+- **Glucose bolus:** 3 mL/kg (was 2 mL/kg), no maximum (was 150 mL).
+- **HHS bolus:** 20 mL/kg, no maximum (was 1500 mL).
+- **New:** hypertonic saline 3 mL/kg; mannitol 0.5 to 1 g/kg (returned as `min` and `max` in grams).
+- **New:** `cerebralOedemaFluidRate`, the restricted fluid rate after treatment for
+  cerebral oedema: deficit less initial fluids over 72 hours plus 50% of the
+  maintenance rate (`config.cerebralOedemaFluids`). It is calculated from the starting
+  values and does not allow for fluid already given.
+- **Weight must be a number:** a weight sent as text (e.g. `"50"`) is now rejected
+  (400) instead of causing a 500. The 2 to 150 kg range is unchanged.
+- **Weight check:** only the −2SD (low weight) check remains, still with its override.
+  Weights above +2SD are no longer rejected. The hard limits (2 to 150 kg) are unchanged.
+- **Request:** `insulinRate` and `use2SD` are no longer required, and are ignored if sent.
+- **Response:** new `calculations` shape with `guidelineVersion: "2026"`, `weight`,
+  `shockBolusVolume`, `initialFluidsVolume`, `deficit.volumeLessInitialFluids`,
+  `hypertonicSalineVolume` and `mannitolDose`. `bolusVolume` and
+  `deficit.volumeLessBolus` are gone. Working text says "Weight used (kg)" and
+  shows weights to 2 decimal places.
+- **Audit data:** the encrypted record adds `weightUsed` and `guidelineVersion`,
+  takes `insulinRate` (0.05) from the calculation, and no longer stores `use2SD`.
+  Retrospective episodes store all three as null.
+- **Decrypt export:** `tbl_decrypt` gains `weight`, `weightUsed` and `guidelineVersion`
+  ("2021" for earlier calculated episodes); `tbl_decrypt_streamlined` gains `weight`
+  and `weightUsed`.
+- **Age:** the calculations use the unrounded age; the stored age is still rounded
+  to 2 decimal places.
+- **`GET /config`:** adds `weightLimits3SD`, `guidelineVersion`, `maxVolumes`,
+  `insulin`, `mannitol` and `cerebralOedemaFluids`, and new `mlsPerKg` keys. Removed: `caps`,
+  `indicatorCoordinates`, `weightLimits.{male,female}.upper`, `weightLimits.max`,
+  `validation.insulinRate` and the unused `validation.patientAgeMonths`.
 
 ## Done
 

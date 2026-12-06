@@ -163,7 +163,7 @@ async function decryptTable(decryptID, centre, forceLiveTables) {
 
       // Insert decrypted data into tbl_decrypt
       await connection.execute(
-        `INSERT INTO ${config.api.tables.decrypt} (id, episodeType, auditID, retrospectivePatientHash, retrospectiveEpisode, appVersion, patientNumber, legalAgreement, region, centre, clientDatetime, serverDatetime, clientUseragent, clientIP, protocolStartDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, calculations, weightLimitOverride, use2SD, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${config.api.tables.decrypt} (id, episodeType, auditID, retrospectivePatientHash, retrospectiveEpisode, appVersion, patientNumber, legalAgreement, region, centre, clientDatetime, serverDatetime, clientUseragent, clientIP, protocolStartDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, weight, weightUsed, calculations, guidelineVersion, weightLimitOverride, use2SD, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           episodeType,
@@ -186,11 +186,18 @@ async function decryptTable(decryptID, centre, forceLiveTables) {
           decryptedObject.bicarbonate,
           decryptedObject.glucose,
           decryptedObject.ketones,
+          //weight: present in all episodes; weightUsed: 2026 episodes onwards, null for
+          //older episodes and for retrospective episodes
+          decryptedObject.weight ?? null,
+          decryptedObject.weightUsed ?? null,
           decryptedObject.calculations,
+          guidelineVersionOf(decryptedObject),
           decryptedObject.weightLimitOverride,
-          decryptedObject.use2SD,
+          //use2SD: 2021 episodes only (no longer sent from the 2026 guideline)
+          decryptedObject.use2SD ?? null,
           decryptedObject.shockPresent,
-          decryptedObject.insulinRate,
+          //insulinRate: null for retrospective episodes from the 2026 guideline
+          decryptedObject.insulinRate ?? null,
           decryptedObject.preExistingDiabetes,
           decryptedObject.insulinDeliveryMethod,
           decryptedObject.ethnicGroup,
@@ -391,7 +398,7 @@ async function outputStreamlined(includeTests) {
         }
 
         await connection.execute(
-          `INSERT INTO ${config.api.tables.decryptStreamlined} (dataGrade, patientNumber, auditID, protocolStartDatetime, protocolEndDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile, cerebralOedemaConcern, cerebralOedemaImaging, cerebralOedemaTreatment, region, centre, calculations, deduplicatedAuditIDs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO ${config.api.tables.decryptStreamlined} (dataGrade, patientNumber, auditID, protocolStartDatetime, protocolEndDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, weight, weightUsed, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile, cerebralOedemaConcern, cerebralOedemaImaging, cerebralOedemaTreatment, region, centre, calculations, deduplicatedAuditIDs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             record.auditTableID ? "A" : "B", // Data grade A if audit data exists, else B
             record.patientNumber,
@@ -404,6 +411,8 @@ async function outputStreamlined(includeTests) {
             record.bicarbonate,
             record.glucose,
             record.ketones,
+            record.weight,
+            record.weightUsed,
             record.shockPresent,
             record.insulinRate,
             record.auditPreExistingDiabetes
@@ -435,7 +444,7 @@ async function outputStreamlined(includeTests) {
     // Insert all records with null patientNumber without grouping
     for (const record of nullPatientRows) {
       await connection.execute(
-        `INSERT INTO ${config.api.tables.decryptStreamlined} (dataGrade, auditID, protocolStartDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile, region, centre, calculations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${config.api.tables.decryptStreamlined} (dataGrade, auditID, protocolStartDatetime, patientAge, patientSex, pH, bicarbonate, glucose, ketones, weight, weightUsed, shockPresent, insulinRate, preExistingDiabetes, insulinDeliveryMethod, ethnicGroup, ethnicSubgroup, preventableFactors, imdDecile, region, centre, calculations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           "C", // Data grade C as cannot deduplicate without patientHash
           record.auditID,
@@ -446,6 +455,8 @@ async function outputStreamlined(includeTests) {
           record.bicarbonate,
           record.glucose,
           record.ketones,
+          record.weight,
+          record.weightUsed,
           record.shockPresent,
           record.insulinRate,
           record.preExistingDiabetes,
@@ -465,6 +476,20 @@ async function outputStreamlined(includeTests) {
     await connection.end();
   }
   console.log("Streamlined table populated successfully.");
+}
+
+/**
+ * Returns the guideline version an episode's calculations followed.
+ * Episodes from the 2026 guideline store guidelineVersion. Earlier episodes did
+ * not; if they have calculations (an object) they followed the 2021 guideline.
+ * Retrospective episodes have no calculations, so their version is null.
+ * @param {Object} decryptedObject - The decrypted episode data.
+ * @returns {string|null} - "2026", "2021" or null.
+ */
+function guidelineVersionOf(decryptedObject) {
+  if (decryptedObject.guidelineVersion) return decryptedObject.guidelineVersion;
+  const calculations = decryptedObject.calculations;
+  return calculations && typeof calculations === "object" ? "2021" : null;
 }
 
 /**

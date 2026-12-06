@@ -1,12 +1,16 @@
 const config = require("../config.json");
 
 /**
- * Checks if the patient's weight is within the acceptable limits based on their sex and age.
- * If the `weightLimitOverride` flag is set, the function will skip the checks and return `true` (Hard maximum is already checked in validateAndSanitize).
+ * Checks the patient's weight is not more than 2 standard deviations below the mean
+ * for their sex and age (config.weightLimits[sex].lower, one value per month of age).
+ * There is no upper check: weights above +3SD for age are accepted, and the
+ * calculations use the +3SD weight instead (see calculateVariables). The hard
+ * minimum and maximum weights are checked by the validator (config.validation.weight).
+ * If the `weightLimitOverride` flag is set, the check is skipped and returns `true`.
  *
  * @param {Object} data - The input data object containing patient information and configuration settings.
- * @param {boolean} data.weightLimitOverride - Flag to bypass weight limit checks.
- * @param {string} data.patientSex - The sex of the patient, used to determine weight limits.
+ * @param {boolean} data.weightLimitOverride - Flag to bypass the weight limit check.
+ * @param {string} data.patientSex - The sex of the patient, used to determine the weight limit.
  * @param {number} data.patientAge - The age of the patient in years.
  * @param {number} data.weight - The weight of the patient.
  * @returns {Object} An object containing the result of the check.
@@ -15,7 +19,7 @@ const config = require("../config.json");
  */
 function checkWeightWithinLimit(data) {
   try {
-    //skip checks if weightLimitOverride is true
+    //skip the check if weightLimitOverride is true
     if (data.weightLimitOverride)
       return {
         pass: true,
@@ -23,36 +27,18 @@ function checkWeightWithinLimit(data) {
 
     const ageInMonths = (data.patientAge * 12).toFixed(0);
 
-    const limit = {
-      /**
-       * Returns the lower weight limit based on patient sex and age in months.
-       * @returns {number} - The lower weight limit.
-       */
-      lower() {
-        return config.weightLimits[data.patientSex].lower[ageInMonths];
-      },
-      /**
-       * Returns the upper weight limit based on patient sex and age in months, capped by the maximum allowed weight.
-       * @returns {number} - The upper weight limit.
-       */
-      upper() {
-        let upper = config.weightLimits[data.patientSex].upper[ageInMonths];
-        if (upper > config.weightLimits.max) upper = config.weightLimits.max;
-        return upper;
-      },
-    };
+    /**
+     * Returns the lower weight limit based on patient sex and age in months.
+     * @returns {number} - The lower weight limit.
+     */
+    const lower = () => config.weightLimits[data.patientSex].lower[ageInMonths];
 
     const weight = data.weight;
-    //check the weight is within range
-    if (
-      weight < limit.lower().toFixed(2) ||
-      weight > limit.upper().toFixed(2)
-    ) {
-      throw `If weight limit override is not selected, weight must be within 2 standard deviations of the mean for age (upper limit ${
-        config.weightLimits.max
-      }kg) (range ${limit.lower().toFixed(2)}kg to ${limit
-        .upper()
-        .toFixed(2)}kg for ${data.patientSex} patient aged ${Math.floor(
+    //check the weight is not below the lower limit
+    if (weight < lower().toFixed(2)) {
+      throw `If weight limit override is not selected, weight must not be more than 2 standard deviations below the mean for age (lower limit ${lower().toFixed(
+        2
+      )}kg for ${data.patientSex} patient aged ${Math.floor(
         data.patientAge
       )} years and ${ageInMonths - Math.floor(data.patientAge) * 12} months).`;
     }

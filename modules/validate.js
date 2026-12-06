@@ -209,6 +209,14 @@ const calculateRules = [
     ),
 
   check("weight")
+    .custom((value) => {
+      //use custom validator as isFloat will accept numbers with string datatype
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new Error("Weight field must be data type [number].");
+      }
+      return true;
+    })
+    .bail()
     .isFloat({
       min: config.validation.weight.min,
       max: config.validation.weight.max,
@@ -221,20 +229,12 @@ const calculateRules = [
     .isBoolean()
     .withMessage("Weight limit override field must be data type [boolean]."),
 
-  check("use2SD")
-    .isBoolean()
-    .withMessage("Used 2SD weight function field must be data type [boolean]."),
+  //use2SD and insulinRate (2021 guideline) are no longer validated: if an older
+  //client still sends them, matchedData drops them, so they are ignored
 
   check("shockPresent")
     .isBoolean()
     .withMessage("Clinical shock status field must be data type [boolean]."),
-
-  check("insulinRate")
-    .isFloat()
-    .withMessage("Insulin rate field must be data type [float].")
-    .bail()
-    .custom((value) => config.validation.insulinRate.options.includes(value))
-    .withMessage("Invalid insulin rate option provided."),
 
   check("preExistingDiabetes")
     .isBoolean()

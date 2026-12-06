@@ -53,7 +53,6 @@ function episode(overrides) {
     pH: 7.15,
     weight: 40,
     shockPresent: false,
-    insulinRate: 0.05,
     preExistingDiabetes: false,
     insulinDeliveryMethod: "",
     episodeType: "test",
@@ -64,7 +63,6 @@ function episode(overrides) {
     preventableFactors: ["No"],
     patientAge: 14,
     weightLimitOverride: false,
-    use2SD: false,
     appVersion,
     clientDatetime: now,
     clientUseragent: "dka-calculator-api seed script",
@@ -117,11 +115,14 @@ async function main() {
 
   await post("severe + shock, pump, IMD decile 8", "calculate",
     episode({ pH: 6.95, shockPresent: true, patientSex: "female", patientAge: 12.5, weight: 38,
-      preExistingDiabetes: true, insulinDeliveryMethod: "pump", insulinRate: 0.1,
+      preExistingDiabetes: true, insulinDeliveryMethod: "pump",
       patientHash: p2, patientPostcode: "XX22BB", centre: "Synthetic Centre B" }));
 
   const e3 = await post("mild, no hash, no postcode", "calculate",
     episode({ pH: 7.25, patientAge: 16, weight: 55 }));
+
+  await post("above +3SD for age (weight used 22.43kg)", "calculate",
+    episode({ pH: 7.05, patientAge: 3.6, weight: 50 }));
 
   await post("retrospective episode", "calculate",
     episode({ retrospectiveEpisode: true, patientHash: p3, patientPostcode: "XX33CC" }));

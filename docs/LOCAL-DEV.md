@@ -46,6 +46,7 @@ console's dev-mode banner shows which API is in use.
 | Stop the database (data kept) | `npm run db:down` |
 | Wipe the database and recreate empty tables | `npm run db:reset` |
 | Add synthetic episodes | `npm run db:seed` |
+| Run the `/calculate` tests (`tests.json`) | `npm test` |
 | Rebuild the IMD fixture | `npm run imd:fixture` |
 | New throwaway keys/passwords | `node scripts/setup-env.js --force`, then `npm run db:reset` |
 
@@ -58,6 +59,18 @@ To inspect the data, connect any MySQL client to `127.0.0.1:3306` with
 <http://localhost:3000/decrypt?includeTests=true> (seeded episodes are `test`
 episodes). Each run empties `tbl_decrypt` and `tbl_decrypt_streamlined` first and
 rebuilds them, so it can be run repeatedly.
+
+## Tests
+
+`tests.json` is a Postman collection of synthetic `/calculate` cases with the expected
+2026 guideline values (numbers compared within 0.000001). `npm test` runs it without
+Postman: it starts the API in-process on a free port (local database only, so
+`npm run db:up` first) and reports each case. To test an API that is already running,
+set `TEST_BASE_URL=http://localhost:3000`. The runner refuses any non-local address,
+because every case stores a `test` episode.
+
+In Postman, import `tests.json`. Its `baseUrl` collection variable defaults to
+`http://localhost:3000`.
 
 ## Environment variables
 
@@ -117,6 +130,7 @@ The local database is built from `db/init/` in filename order on first start
 | `01-schema.sql` | Kualo structure dump (03/12/2026), plus the column fixes marked `FIX` (already applied on Kualo) |
 | `02-users.sh` | local `select`/`insert` users with the same privileges as Kualo |
 | `03-utf8mb4.sql` | local copy of the pending utf8mb4 migration |
+| `04-2026-guideline.sql` | local copy of the pending 2026 guideline decrypt-columns migration |
 
 ## How local differs from production
 
