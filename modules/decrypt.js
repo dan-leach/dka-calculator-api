@@ -19,6 +19,7 @@
 const { getConnection } = require("./db");
 const crypto = require("crypto");
 const config = require("../config");
+const { centreNamesFor } = require("./centres");
 
 // Load RSA Private Key (for decrypting AES keys)
 const rsaPrivateKey = crypto.createPrivateKey({
@@ -97,8 +98,12 @@ async function decryptTable(decryptID, centre, forceLiveTables) {
     }
 
     if (centre) {
-      query += (params.length > 0 ? " AND" : " WHERE") + " centre LIKE ?";
-      params.push(`%${centre}%`);
+      //also include episodes stored under the centre's previous names (config.centreAliases)
+      const names = centreNamesFor(centre);
+      query +=
+        (params.length > 0 ? " AND" : " WHERE") +
+        ` (${names.map(() => "centre LIKE ?").join(" OR ")})`;
+      params.push(...names.map((name) => `%${name}%`));
     }
 
     console.error("Executing query:", query, "with params:", params);

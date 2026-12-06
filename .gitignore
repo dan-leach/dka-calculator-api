@@ -9,3 +9,6 @@ imd.sqlite3
 
 # generated synthetic IMD fixture
 db/fixtures/*.sqlite3
+
+# Draft guideline reference documents (local reference only, unpublished: never commit)
+docs/*.docx

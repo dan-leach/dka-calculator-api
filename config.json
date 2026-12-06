@@ -160,17 +160,19 @@
     {
       "name": "Scotland",
       "centres": [
-        "Lothian",
-        "Greater Glasgow",
-        "Wishaw",
-        "Borders",
-        "Ayrshire & Arran",
-        "Dumfries",
-        "Highlands",
-        "Grampian",
-        "Tayside",
-        "Fife",
-        "Forth Valley"
+        "Borders General Hospital",
+        "Dr Gray's Hospital, Elgin",
+        "Dumfries and Galloway Royal Infirmary",
+        "Forth Valley Royal Hospital",
+        "Ninewells Hospital",
+        "Raigmore Hospital",
+        "Royal Aberdeen Children's Hospital",
+        "Royal Hospital for Children and Young People, Edinburgh",
+        "Royal Hospital for Children, Glasgow",
+        "St John's Hospital, Livingston",
+        "University Hospital Crosshouse",
+        "University Hospital Wishaw",
+        "Victoria Hospital, Kirkcaldy"
       ]
     },
     {
@@ -194,35 +196,35 @@
     {
       "name": "East Midlands",
       "centres": [
-        "Boston Pilgrim Hospital",
-        "Chesterfield Royal",
-        "Derby Hospitals",
+        "Chesterfield Royal Hospital",
         "Grantham and District Hospital",
         "Kettering General Hospital",
+        "King's Mill Hospital",
         "Leicester Royal Infirmary",
         "Lincoln County Hospital",
         "Northampton General Hospital",
-        "Nottingham University Hospitals",
-        "Sherwood Forest Hospitals"
+        "Nottingham Children's Hospital",
+        "Pilgrim Hospital, Boston",
+        "Royal Derby Hospital"
       ]
     },
     {
       "name": "East of England",
       "centres": [
-        "Addenbrookes Hospital",
-        "Basildon and Thurrock University Hospital",
+        "Addenbrooke's Hospital",
+        "Basildon University Hospital",
         "Bedford Hospital",
         "Broomfield Hospital",
         "Colchester Hospital",
-        "East & North Herts",
-        "Hinchingbrooke Health Care",
+        "Hinchingbrooke Hospital",
         "Ipswich Hospital",
         "James Paget University Hospital",
+        "Lister Hospital",
         "Luton & Dunstable University Hospital",
         "Norfolk & Norwich University Hospital",
         "Peterborough City Hospital",
         "Princess Alexandra Hospital",
-        "Queen Elizabeth Hospital Kings Lynn",
+        "Queen Elizabeth Hospital, King's Lynn",
         "Queen Elizabeth II Hospital",
         "Southend University Hospital",
         "Watford General Hospital",
@@ -232,12 +234,12 @@
     {
       "name": "North East and North Cumbria",
       "centres": [
-        "Bishop Aukland Hospital",
+        "Bishop Auckland Hospital",
         "Darlington Memorial Hospital",
         "Friarage Hospital",
         "Great North Children's Hospital",
         "North Tyneside General Hospital",
-        "Queen Elizabeth Hospital",
+        "Queen Elizabeth Hospital, Gateshead",
         "South Tyneside District Hospital",
         "Sunderland Royal Hospital",
         "The Cumberland Infirmary",
@@ -251,46 +253,48 @@
     {
       "name": "North West",
       "centres": [
-        "Alder Hey Children’s",
-        "Blackpool Teaching Hospitals",
-        "Bolton",
-        "Central Manchester University Hospitals",
+        "Alder Hey Children's Hospital",
+        "Arrowe Park Hospital",
+        "Blackpool Victoria Hospital",
         "Countess of Chester Hospital",
-        "East Cheshire",
-        "East Lancashire Hospitals",
-        "Lancashire Teaching Hospitals",
-        "Mid Cheshire Hospitals",
+        "Furness General Hospital",
+        "Leighton Hospital",
+        "Macclesfield District General Hospital",
+        "North Manchester General Hospital",
+        "Ormskirk District General Hospital",
+        "Royal Albert Edward Infirmary",
+        "Royal Blackburn Teaching Hospital",
+        "Royal Bolton Hospital",
+        "Royal Lancaster Infirmary",
+        "Royal Manchester Children's Hospital",
+        "Royal Oldham Hospital",
+        "Royal Preston Hospital",
         "Salford Royal",
-        "Southport and Ormskirk Hospital",
-        "St Helens and Knowsley Teaching Hospitals",
-        "Stockport",
-        "Tameside & Glossop Integrated Care",
-        "The Pennine Acute Hospitals",
-        "University Hospital of South Manchester",
-        "University Hospitals of Morecambe Bay",
-        "Warrington and Halton Hospitals",
-        "Wirral University Teaching Hospital",
-        "Wrightington Wigan and Leigh"
+        "Stepping Hill Hospital",
+        "Tameside General Hospital",
+        "Warrington Hospital",
+        "Whiston Hospital",
+        "Wythenshawe Hospital"
       ]
     },
     {
       "name": "South East Coast and London Partnership",
       "centres": [
-        "Barnet General Hospital",
+        "Barnet Hospital",
         "Buckland Hospital",
-        "Central Middlesex",
-        "Chelsea and Westminster",
+        "Central Middlesex Hospital",
+        "Chelsea and Westminster Hospital",
         "Conquest Hospital",
         "Croydon University Hospital",
         "Darent Valley Hospital",
         "Ealing Hospital",
-        "East Surrey Hospital",
         "Eastbourne District General Hospital",
+        "East Surrey Hospital",
         "Epsom Hospital",
         "Evelina London Children’s Hospital",
         "Frimley Park Hospital",
         "Great Ormond Street Hospital for Children",
-        "Hillingdon Hospitals",
+        "Hillingdon Hospital",
         "Kent and Canterbury Hospital",
         "King George Hospital",
         "King's College Hospital",
@@ -300,21 +304,21 @@
         "Medway Maritime Hospital",
         "Newham University Hospital",
         "North Middlesex University Hospital",
-        "Northwick Park",
+        "Northwick Park Hospital",
         "Princess Royal University Hospital",
-        "Queen Elizabeth Hospital",
+        "Queen Elizabeth Hospital, Woolwich",
         "Queen Elizabeth The Queen Mother Hospital",
         "Queen Mary's Hospital",
-        "Queen's Hospital",
+        "Queen's Hospital, Romford",
         "Royal Alexandra Children's Hospital",
-        "Royal Free London",
+        "Royal Free Hospital",
         "Royal Surrey County Hospital",
         "Royal Victoria Hospital",
         "St George’s Hospital",
         "St Helier Hospital",
-        "St. Mary’s Hospital",
-        "St. Peter's Hospital",
-        "St. Richards Hospital",
+        "St Mary's Hospital, Paddington",
+        "St Peter's Hospital",
+        "St Richard's Hospital",
         "The Royal London Hospital",
         "The Whittington Hospital",
         "Tunbridge Wells Hospital",
@@ -328,28 +332,28 @@
     {
       "name": "South West",
       "centres": [
-        "Gloucestershire Hospitals",
-        "Great Western Hospitals",
-        "North Bristol",
-        "Northern Devon Hospital",
-        "Plymouth Hospitals",
-        "Royal Cornwall Hospitals",
-        "Royal Devon and Exeter Hospitals",
-        "Royal United Hospitals Bath",
-        "South Devon Healthcare",
-        "Taunton and Somerset",
-        "University Hospitals Bristol",
+        "Bristol Royal Hospital for Children",
+        "Derriford Hospital",
+        "Gloucestershire Royal Hospital",
+        "Great Western Hospital",
+        "Musgrove Park Hospital",
+        "North Devon District Hospital",
+        "Royal Cornwall Hospital",
+        "Royal Devon and Exeter Hospital",
+        "Royal United Hospital, Bath",
+        "Southmead Hospital",
+        "Torbay Hospital",
         "Yeovil District Hospital"
       ]
     },
     {
       "name": "Thames Valley",
       "centres": [
-        "Frimley Health",
         "John Radcliffe Hospital",
-        "Milton Keynes Hospital",
-        "Royal Berkshire",
+        "Milton Keynes University Hospital",
+        "Royal Berkshire Hospital",
         "Stoke Mandeville Hospital",
+        "Wexham Park Hospital",
         "Wycombe Hospital"
       ]
     },
@@ -363,7 +367,7 @@
         "Royal Hampshire County Hospital",
         "Salisbury District Hospital",
         "Southampton General Hospital",
-        "St. Mary's Hospital"
+        "St Mary's Hospital, Isle of Wight"
       ]
     },
     {
@@ -371,25 +375,24 @@
       "centres": [
         "Alexandra Hospital",
         "Birmingham Children’s Hospital",
-        "Birmingham City Hospital",
-        "Burton Hospitals",
-        "County Hospital (Stafford)",
-        "County Hospital (Wye Valley)",
+        "County Hospital, Hereford",
+        "County Hospital, Stafford",
         "George Eliot Hospital",
         "Good Hope Hospital",
         "Heartlands Hospital",
         "Hospital of St Cross",
         "Kidderminster Hospital",
+        "Midland Metropolitan University Hospital",
         "New Cross Hospital",
         "Princess Royal Hospital",
+        "Queen's Hospital, Burton",
         "Royal Shrewsbury Hospital",
         "Royal Stoke University Hospital",
         "Russells Hall Hospital",
-        "Sandwell General Hospital",
         "Solihull Hospital",
-        "South Warwickshire",
         "University Hospital Coventry",
         "Walsall Manor Hospital",
+        "Warwick Hospital",
         "Worcestershire Royal Hospital"
       ]
     },
@@ -414,11 +417,245 @@
         "Scarborough Hospital",
         "Scunthorpe General Hospital",
         "Sheffield Children's Hospital",
-        "St.Luke's Hospital",
+        "St Luke's Hospital",
         "The York Hospital"
       ]
     }
   ],
+  "centreAliases": {
+    "North Devon District Hospital": [
+      "Northern Devon Hospital"
+    ],
+    "Royal Devon and Exeter Hospital": [
+      "Royal Devon and Exeter Hospitals"
+    ],
+    "Musgrove Park Hospital": [
+      "Taunton and Somerset"
+    ],
+    "Bristol Royal Hospital for Children": [
+      "University Hospitals Bristol"
+    ],
+    "Southmead Hospital": [
+      "North Bristol"
+    ],
+    "Royal Derby Hospital": [
+      "Derby Hospitals"
+    ],
+    "Pilgrim Hospital, Boston": [
+      "Boston Pilgrim Hospital"
+    ],
+    "Basildon University Hospital": [
+      "Basildon and Thurrock University Hospital"
+    ],
+    "Lister Hospital": [
+      "East & North Herts"
+    ],
+    "Hinchingbrooke Hospital": [
+      "Hinchingbrooke Health Care"
+    ],
+    "Bishop Auckland Hospital": [
+      "Bishop Aukland Hospital"
+    ],
+    "Royal Manchester Children's Hospital": [
+      "Central Manchester University Hospitals"
+    ],
+    "Wythenshawe Hospital": [
+      "University Hospital of South Manchester"
+    ],
+    "Royal Oldham Hospital": [
+      "The Pennine Acute Hospitals"
+    ],
+    "North Manchester General Hospital": [
+      "The Pennine Acute Hospitals"
+    ],
+    "Ormskirk District General Hospital": [
+      "Southport and Ormskirk Hospital"
+    ],
+    "Whiston Hospital": [
+      "St Helens and Knowsley Teaching Hospitals"
+    ],
+    "Warrington Hospital": [
+      "Warrington and Halton Hospitals"
+    ],
+    "Barnet Hospital": [
+      "Barnet General Hospital"
+    ],
+    "Queen's Hospital, Burton": [
+      "Burton Hospitals"
+    ],
+    "Warwick Hospital": [
+      "South Warwickshire"
+    ],
+    "Midland Metropolitan University Hospital": [
+      "Birmingham City Hospital",
+      "Sandwell General Hospital"
+    ],
+    "Wexham Park Hospital": [
+      "Frimley Health"
+    ],
+    "Royal Hospital for Children and Young People, Edinburgh": [
+      "Lothian"
+    ],
+    "St John's Hospital, Livingston": [
+      "Lothian"
+    ],
+    "Royal Hospital for Children, Glasgow": [
+      "Greater Glasgow"
+    ],
+    "University Hospital Wishaw": [
+      "Wishaw"
+    ],
+    "Borders General Hospital": [
+      "Borders"
+    ],
+    "University Hospital Crosshouse": [
+      "Ayrshire & Arran"
+    ],
+    "Dumfries and Galloway Royal Infirmary": [
+      "Dumfries"
+    ],
+    "Raigmore Hospital": [
+      "Highlands"
+    ],
+    "Royal Aberdeen Children's Hospital": [
+      "Grampian"
+    ],
+    "Dr Gray's Hospital, Elgin": [
+      "Grampian"
+    ],
+    "Ninewells Hospital": [
+      "Tayside"
+    ],
+    "Victoria Hospital, Kirkcaldy": [
+      "Fife"
+    ],
+    "Forth Valley Royal Hospital": [
+      "Forth Valley"
+    ],
+    "Chesterfield Royal Hospital": [
+      "Chesterfield Royal"
+    ],
+    "Nottingham Children's Hospital": [
+      "Nottingham University Hospitals"
+    ],
+    "King's Mill Hospital": [
+      "Sherwood Forest Hospitals"
+    ],
+    "Addenbrooke's Hospital": [
+      "Addenbrookes Hospital"
+    ],
+    "Queen Elizabeth Hospital, King's Lynn": [
+      "Queen Elizabeth Hospital Kings Lynn"
+    ],
+    "Queen Elizabeth Hospital, Gateshead": [
+      "Queen Elizabeth Hospital"
+    ],
+    "Alder Hey Children's Hospital": [
+      "Alder Hey Children’s"
+    ],
+    "Blackpool Victoria Hospital": [
+      "Blackpool Teaching Hospitals"
+    ],
+    "Royal Bolton Hospital": [
+      "Bolton"
+    ],
+    "Macclesfield District General Hospital": [
+      "East Cheshire"
+    ],
+    "Royal Blackburn Teaching Hospital": [
+      "East Lancashire Hospitals"
+    ],
+    "Royal Preston Hospital": [
+      "Lancashire Teaching Hospitals"
+    ],
+    "Leighton Hospital": [
+      "Mid Cheshire Hospitals"
+    ],
+    "Stepping Hill Hospital": [
+      "Stockport"
+    ],
+    "Tameside General Hospital": [
+      "Tameside & Glossop Integrated Care"
+    ],
+    "Royal Lancaster Infirmary": [
+      "University Hospitals of Morecambe Bay"
+    ],
+    "Furness General Hospital": [
+      "University Hospitals of Morecambe Bay"
+    ],
+    "Arrowe Park Hospital": [
+      "Wirral University Teaching Hospital"
+    ],
+    "Central Middlesex Hospital": [
+      "Central Middlesex"
+    ],
+    "Chelsea and Westminster Hospital": [
+      "Chelsea and Westminster"
+    ],
+    "Hillingdon Hospital": [
+      "Hillingdon Hospitals"
+    ],
+    "Northwick Park Hospital": [
+      "Northwick Park"
+    ],
+    "Queen Elizabeth Hospital, Woolwich": [
+      "Queen Elizabeth Hospital"
+    ],
+    "Royal Free Hospital": [
+      "Royal Free London"
+    ],
+    "St Mary's Hospital, Paddington": [
+      "St. Mary’s Hospital"
+    ],
+    "Gloucestershire Royal Hospital": [
+      "Gloucestershire Hospitals"
+    ],
+    "Great Western Hospital": [
+      "Great Western Hospitals"
+    ],
+    "Royal Cornwall Hospital": [
+      "Royal Cornwall Hospitals"
+    ],
+    "Royal United Hospital, Bath": [
+      "Royal United Hospitals Bath"
+    ],
+    "Milton Keynes University Hospital": [
+      "Milton Keynes Hospital"
+    ],
+    "Royal Berkshire Hospital": [
+      "Royal Berkshire"
+    ],
+    "St Mary's Hospital, Isle of Wight": [
+      "St. Mary's Hospital"
+    ],
+    "County Hospital, Stafford": [
+      "County Hospital (Stafford)"
+    ],
+    "County Hospital, Hereford": [
+      "County Hospital (Wye Valley)"
+    ],
+    "Royal Albert Edward Infirmary": [
+      "Wrightington Wigan and Leigh"
+    ],
+    "Queen's Hospital, Romford": [
+      "Queen's Hospital"
+    ],
+    "St Peter's Hospital": [
+      "St. Peter's Hospital"
+    ],
+    "St Richard's Hospital": [
+      "St. Richards Hospital"
+    ],
+    "St Luke's Hospital": [
+      "St.Luke's Hospital"
+    ],
+    "Torbay Hospital": [
+      "South Devon Healthcare"
+    ],
+    "Derriford Hospital": [
+      "Plymouth Hospitals"
+    ]
+  },
   "ethnicGroups": [
     {
       "name": "Asian or Asian British",

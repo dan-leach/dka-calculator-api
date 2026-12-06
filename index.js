@@ -431,6 +431,7 @@ app.post(
     try {
       const { insertHashData } = require("./modules/insertData");
       const { checkID } = require("./modules/checkID");
+      const { centreMatches } = require("./modules/centres");
 
       //get the submitted data that passed validation
       const data = matchedData(req);
@@ -458,9 +459,10 @@ app.post(
       }
 
       //check the treating centre and episode date match the audit ID
+      //(the centre also matches if the episode was stored under one of its previous names)
       const protocolStartDate = new Date(data.protocolStartDate);
       if (
-        check.centre !== data.centre ||
+        !centreMatches(check.centre, data.centre) ||
         check.clientDatetime.getFullYear() !==
           protocolStartDate.getFullYear() ||
         check.clientDatetime.getMonth() !== protocolStartDate.getMonth() ||

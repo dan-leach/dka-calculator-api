@@ -105,6 +105,24 @@ Do these in order with the next deploy of `development` to production.
 - Client: API calls go straight to the API (no proxy); the target is set in
   `src/assets/fetchConfig.js` and can be overridden with `VITE_API_URL`.
 
+#### Treating centre names
+
+- All centres are now listed by site (hospital) name rather than trust or health
+  board, and out-of-date names are updated (December 2026). For example, "South Devon
+  Healthcare" is now "Torbay Hospital", "Grampian" is now "Royal Aberdeen Children's
+  Hospital" and "Dr Gray's Hospital, Elgin", and "The Pennine Acute Hospitals" is now
+  "Royal Oldham Hospital" and "North Manchester General Hospital". The two centres
+  that shared a name are now "Queen Elizabeth Hospital, Gateshead" and "Queen
+  Elizabeth Hospital, Woolwich".
+  Birmingham City Hospital and Sandwell General Hospital are replaced by Midland
+  Metropolitan University Hospital (opened October 2024). Full list: `centreAliases`
+  in `config.json`.
+- `centreAliases` (current name -> previous names) keeps older episodes linked:
+  `/addRetrospectivePatientHash` accepts the current name for an episode stored under
+  a previous one, and `/decrypt?centre=` with a current name also exports episodes
+  stored under its previous names. Stored centre names are not changed.
+- When renaming a centre in future, add its old name to `centreAliases`.
+
 #### 2026 BSPED guideline calculations
 
 The 2021 calculations are replaced, not kept alongside.
