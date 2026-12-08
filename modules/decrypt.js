@@ -197,7 +197,8 @@ async function decryptTable(decryptID, centre, forceLiveTables) {
           decryptedObject.weightUsed ?? null,
           decryptedObject.calculations,
           guidelineVersionOf(decryptedObject),
-          decryptedObject.weightLimitOverride,
+          //null for episodes after the weight-limit override was removed (08/12/2026)
+          decryptedObject.weightLimitOverride ?? null,
           //use2SD: 2021 episodes only (no longer sent from the 2026 guideline)
           decryptedObject.use2SD ?? null,
           decryptedObject.shockPresent,

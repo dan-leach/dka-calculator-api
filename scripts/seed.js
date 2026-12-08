@@ -62,7 +62,6 @@ function episode(overrides) {
     ethnicSubgroup: "Synthetic subgroup",
     preventableFactors: ["No"],
     patientAge: 14,
-    weightLimitOverride: false,
     appVersion,
     clientDatetime: now,
     clientUseragent: "dka-calculator-api seed script",

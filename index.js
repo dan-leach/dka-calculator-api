@@ -109,7 +109,6 @@ app.get("/config", (req, res) => {
  * @description This endpoint receives a POST request with validated patient and episode data, performs necessary
  * calculations, checks data against predefined rules, and saves it in the database. The endpoint:
  * - Validates the request data using `calculateRules` and `validateRequest` middlewares.
- * - Checks if the patient's weight is within limits or if an override is allowed.
  * - Calculates derived values based on input data and checks for errors.
  * - Hashes sensitive patient data and retrieves IMD (Index of Multiple Deprivation) decile data based on postcode.
  * - Generates a unique audit ID and stores the calculated data in the database.
@@ -118,7 +117,6 @@ app.get("/config", (req, res) => {
  * @requires ./modules/generateAuditID - Module for generating unique audit IDs.
  * @requires ./modules/insertData - Module for database insertion of calculation data.
  * @requires ./modules/getImdDecile - Module to retrieve IMD decile based on patient postcode.
- * @requires ./modules/checkWeightWithinLimit - Module to verify if patient weight is within limits.
  * @requires ./modules/encrypt - Module for encrypting calculated data before storage.
  *
  * @param {object} req - The request object, with validated data and IP address.
@@ -135,32 +133,13 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
     const { generateAuditID } = require("./modules/generateAuditID");
     const { insertCalculateData } = require("./modules/insertData");
     const { getImdDecile } = require("./modules/getImdDecile");
-    const {
-      checkWeightWithinLimit,
-    } = require("./modules/checkWeightWithinLimit");
     const { encrypt } = require("./modules/encrypt");
 
     //get the validated data
     const data = matchedData(req);
 
-    if (!data.retrospectiveEpisode) {
-      //check the weight is within limits or override is true
-      const check = checkWeightWithinLimit(data);
-      try {
-        if (!check.pass) {
-          throw new Error(check.error);
-        }
-      } catch (error) {
-        handleError(
-          error,
-          400,
-          "/calculate",
-          "Check weight within limit failed",
-          res
-        );
-        return; //stop processing: the episode must not be stored
-      }
-    }
+    //weights outside ±2SD for age are not rejected: the client advises the user to double
+    //check the weight. Only the hard limits (config.validation.weight) apply, in the validator.
 
     //get the IP address of the client request
     const clientIP = req.ip;
@@ -188,7 +167,7 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
       calculations = "not done for retrospective episodes";
     }
 
-    //limit decimal age to 2 decimal places for storage, after checkWeightWithinLimit and calculateVariables
+    //limit decimal age to 2 decimal places for storage, after calculateVariables
     data.patientAge = data.patientAge.toFixed(2);
 
     //values taken from the calculations; null for retrospective episodes (no calculations are done)
@@ -228,7 +207,8 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
       bicarbonate: data.bicarbonate,
       glucose: data.glucose,
       ketones: data.ketones,
-      weightLimitOverride: data.weightLimitOverride,
+      //the weight-limit override was removed (08/12/2026): stored as null for new episodes
+      weightLimitOverride: null,
       shockPresent: data.shockPresent,
       insulinRate: calculated
         ? calculations.insulinRate.unitsPerKgPerHour

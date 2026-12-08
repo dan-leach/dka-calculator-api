@@ -225,9 +225,8 @@ const calculateRules = [
       `Weight must be a valid number between ${config.validation.weight.min} and ${config.validation.weight.max}.`
     ),
 
-  check("weightLimitOverride")
-    .isBoolean()
-    .withMessage("Weight limit override field must be data type [boolean]."),
+  //weightLimitOverride: no longer sent by the client (08/12/2026). It has no rule, so if an older
+  //client still sends it, matchedData drops it and it is ignored.
 
   //use2SD and insulinRate (2021 guideline) are no longer validated: if an older
   //client still sends them, matchedData drops them, so they are ignored

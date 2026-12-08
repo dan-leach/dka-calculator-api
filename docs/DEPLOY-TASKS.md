@@ -7,6 +7,24 @@ done, move it to **Done** with the date (dd/mm/yyyy) and who did it.
 Kualo: MySQL 8.0.46, Node.js 26.13.1, Passenger (cPanel → *Setup Node.js App*),
 database `dkacalcu_dka_database`.
 
+## Every release: after squash-merging `development` into `main`
+
+`development` → `main` pull requests are merged with **Squash and merge**. This
+creates a new commit on `main` that `development` doesn't have, so the next pull
+request would show conflicts. Straight after each squash merge, record it in
+`development` without changing any files:
+
+```sh
+git checkout development
+git pull
+git fetch origin
+git merge -s ours origin/main -m "Record squash merge from main"
+git push origin development
+```
+
+Only do this when `main` has nothing that isn't already in `development` (true
+when `main` only changes through these pull requests).
+
 ## Pending
 
 Do these in order with the next deploy of `development` to production.
@@ -28,10 +46,14 @@ Do these in order with the next deploy of `development` to production.
    Run
    [`db/migrations/kualo/2026-12-06-2026-guideline-decrypt-columns.sql`](../db/migrations/kualo/2026-12-06-2026-guideline-decrypt-columns.sql)
    in phpMyAdmin (SQL tab). Run the pre-check query on its own first.
-   - It lets `tbl_decrypt.use2SD`, `tbl_decrypt.insulinRate` and
-     `tbl_decrypt_streamlined.insulinRate` be NULL. Without this, `/decrypt` fails on
-     the first 2026 episode, because `use2SD` is no longer sent, and on retrospective
-     episodes, whose `insulinRate` is now null.
+   - It lets `tbl_decrypt.weightLimitOverride`, `tbl_decrypt.use2SD`,
+     `tbl_decrypt.insulinRate` and `tbl_decrypt_streamlined.insulinRate` be NULL.
+     Without this, `/decrypt` fails on the first 2026 episode, because
+     `weightLimitOverride` is now stored as null and `use2SD` is no longer sent, and on
+     retrospective episodes, whose `insulinRate` is now null.
+   - The `weightLimitOverride` line was added to the migration on 08/12/2026. If you
+     ran the migration before then, run only this on Kualo:
+     ``ALTER TABLE `tbl_decrypt` MODIFY `weightLimitOverride` tinyint(1) DEFAULT NULL;``
    - It adds `weight`, `weightUsed` and `guidelineVersion` to `tbl_decrypt`, and
      `weight` and `weightUsed` to `tbl_decrypt_streamlined`.
    - Only the two decrypt output tables change; the source data tables are untouched.
@@ -80,7 +102,8 @@ Do these in order with the next deploy of `development` to production.
    both tables first. Check the new `weight`, `weightUsed` and `guidelineVersion`
    columns. `weight` is filled for all episodes. `weightUsed` is null for episodes
    before the 2026 deploy. `guidelineVersion` is "2021" for earlier calculated
-   episodes and null for retrospective episodes. `use2SD` is null for 2026 episodes, and `insulinRate` is null
+   episodes and null for retrospective episodes. `use2SD` is null for 2026 episodes,
+   `weightLimitOverride` is null for episodes from this deploy, and `insulinRate` is null
    for 2026 retrospective episodes.
 
 ### Behaviour changes in this deploy (for the changelog)
@@ -88,7 +111,7 @@ Do these in order with the next deploy of `development` to production.
 - `/calculate` rejects (400) episodes where neither pH (< 7.3) nor bicarbonate
   (< 15 mmol/L) meets the DKA threshold. This now also applies to **retrospective**
   episodes, which previously had no threshold check.
-- `/calculate` no longer stores an episode that failed the weight check or calculations.
+- `/calculate` no longer stores an episode whose calculations failed.
 - `/update` accepts a missing postcode (IMD decile stored as null).
 - `/decrypt` empties and rebuilds the decrypt tables on every run. The query flags
   `includeTests` and `forceLiveTables` now only mean true for `true` or `1`
@@ -147,9 +170,12 @@ The 2021 calculations are replaced, not kept alongside.
   values and does not allow for fluid already given.
 - **Weight must be a number:** a weight sent as text (e.g. `"50"`) is now rejected
   (400) instead of causing a 500. The 2 to 150 kg range is unchanged.
-- **Weight check:** only the −2SD (low weight) check remains, still with its override.
-  Weights above +2SD are no longer rejected. The hard limits (2 to 150 kg) are unchanged.
-- **Request:** `insulinRate` and `use2SD` are no longer required, and are ignored if sent.
+- **Weight check removed (08/12/2026):** weights more than 2SD below or above the mean
+  for age are no longer rejected, and there is no override. The client advises the
+  user to double check such a weight, using `weightLimits.{male,female}.{lower,upper}`
+  from `GET /config`. The hard limits (2 to 150 kg) are unchanged.
+  `weightLimitOverride` is no longer sent; if an older client sends it, it is ignored.
+- **Request:** `insulinRate`, `use2SD` and `weightLimitOverride` are no longer required, and are ignored if sent.
 - **Response:** new `calculations` shape with `guidelineVersion: "2026"`, `weight`,
   `shockBolusVolume`, `initialFluidsVolume`, `deficit.volumeLessInitialFluids`,
   `hypertonicSalineVolume` and `mannitolDose`. `bolusVolume` and
@@ -157,16 +183,20 @@ The 2021 calculations are replaced, not kept alongside.
   shows weights to 2 decimal places.
 - **Audit data:** the encrypted record adds `weightUsed` and `guidelineVersion`,
   takes `insulinRate` (0.05) from the calculation, and no longer stores `use2SD`.
-  Retrospective episodes store all three as null.
-- **Decrypt export:** `tbl_decrypt` gains `weight`, `weightUsed` and `guidelineVersion`
+  Retrospective episodes store all three as null. `weightLimitOverride` is stored as
+  null for every new episode, even if an older client sends it.
+- **Decrypt export:** `tbl_decrypt.weightLimitOverride` is null for new episodes
+  (earlier episodes keep their stored value). `tbl_decrypt` gains `weight`, `weightUsed` and `guidelineVersion`
   ("2021" for earlier calculated episodes); `tbl_decrypt_streamlined` gains `weight`
   and `weightUsed`.
 - **Age:** the calculations use the unrounded age; the stored age is still rounded
   to 2 decimal places.
 - **`GET /config`:** adds `weightLimits3SD`, `guidelineVersion`, `maxVolumes`,
   `insulin`, `mannitol` and `cerebralOedemaFluids`, and new `mlsPerKg` keys. Removed: `caps`,
-  `indicatorCoordinates`, `weightLimits.{male,female}.upper`, `weightLimits.max`,
+  `indicatorCoordinates`, `weightLimits.max`,
   `validation.insulinRate` and the unused `validation.patientAgeMonths`.
+  `weightLimits.{male,female}.upper` (+2SD) are kept, unchanged, for the client's
+  weight advice.
 
 ## Done
 
