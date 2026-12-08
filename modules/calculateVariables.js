@@ -1,13 +1,38 @@
 const config = require("../config.json");
 
 /**
- * Performs calculations based on patient data to determine protocol parameters.
- * @param {Object} data - Patient data including weight, pH, etc.
+ * Returns the +3SD weight for age and sex from config.weightLimits3SD.
+ * Uses the table row at or below the patient's age (rows are every half year);
+ * ages of 18 years and over use the 18-year row (the last row).
+ * @param {string} sex - "male" or "female".
+ * @param {number} age - Patient age in years (decimal, unrounded).
+ * @returns {{ rowAge: number, kg: number }} - The table row used.
+ */
+const lookupWeightLimit3SD = (sex, age) => {
+  const rows = config.weightLimits3SD[sex];
+  if (!rows) throw new Error(`No +3SD weight table for sex [${sex}].`);
+  let row;
+  for (const candidate of rows) {
+    if (candidate[0] <= age) row = candidate;
+  }
+  if (!row)
+    throw new Error(`No +3SD weight table row found for age [${age}] years.`);
+  return { rowAge: row[0], kg: row[1] };
+};
+
+/**
+ * Performs the 2026 BSPED guideline calculations based on patient data.
+ * Every weight-based value uses the weight used: the lower of the actual weight
+ * and the +3SD weight for age and sex. Numbers are returned unrounded; the
+ * formula, limit and working strings are HTML for display.
+ * @param {Object} data - Patient data including weight, age, sex, pH, etc.
  * @returns {Object} - An object containing calculated values and any errors encountered.
  */
 const calculateVariables = (data) => {
   const errors = [];
-  const weight = data.weight;
+
+  // Formats a weight for working strings.
+  const kg = (w) => `${w.toFixed(2)}kg`;
 
   /**
    * Utility function: converts a volume into a rate per unit time.
@@ -16,6 +41,52 @@ const calculateVariables = (data) => {
    * @returns {number} - The rate of volume per unit time.
    */
   const volumeToRate = (volume, unitTime) => volume / unitTime;
+
+  /**
+   * Determines the weight used for all weight-based calculations:
+   * the lower of the actual weight and the +3SD weight for age and sex.
+   * @returns {Object} - actual, used, limit (HTML), isCapped, formula and working.
+   */
+  const calculateWeight = () => {
+    const actual = data.weight;
+    const { rowAge, kg: limitKg } = lookupWeightLimit3SD(
+      data.patientSex,
+      data.patientAge
+    );
+    const isCapped = actual > limitKg;
+    const used = isCapped ? limitKg : actual;
+
+    const lastRowAge =
+      config.weightLimits3SD[data.patientSex][
+        config.weightLimits3SD[data.patientSex].length - 1
+      ][0];
+    const ageBand =
+      rowAge >= lastRowAge
+        ? `${rowAge} years and over`
+        : `${rowAge} to under ${rowAge + 0.5} years`;
+
+    const formula =
+      "Lower of [Actual weight (kg)] and [+3SD weight for age and sex (kg)]";
+    const limit = `${kg(limitKg)} (+3SD weight for ${data.patientSex} patient aged ${ageBand})`;
+    const working = isCapped
+      ? `Actual weight [${kg(actual)}] exceeds the +3SD weight for age [${kg(
+          limitKg
+        )}] ==> ${kg(used)}`
+      : `Actual weight [${kg(actual)}] does not exceed the +3SD weight for age [${kg(
+          limitKg
+        )}] ==> ${kg(used)}`;
+
+    return {
+      actual,
+      used,
+      limit,
+      isCapped,
+      formula,
+      working,
+    };
+  };
+  const weight = calculateWeight();
+  const w = weight.used;
 
   /**
    * Determines the severity of the condition based on pH and bicarbonate levels.
@@ -37,7 +108,8 @@ const calculateVariables = (data) => {
 
         if (
           (data.pH < pHRange.upper && data.pH >= pHRange.lower) ||
-          (typeof data.bicarbonate !== undefined &&
+          //only a numeric bicarbonate counts: null would otherwise coerce to 0 and match every level
+          (typeof data.bicarbonate === "number" &&
             data.bicarbonate < bicarbonateBelow)
         ) {
           return levelConfig.severity;
@@ -76,11 +148,22 @@ const calculateVariables = (data) => {
      */
     const working = () => {
       if (!val) return false;
-      let working = `pH [${data.pH}] is [>=${config.severity[val].pHRange.lower} and <${config.severity[val].pHRange.upper}] `;
-      if (data.bicarbonate)
-        working += `or bicarbonate [${data.bicarbonate}] is [<${config.severity[val].bicarbonateBelow}mmol/L] `;
-      working += `==> ${val}`;
-      return working;
+      //state only the criteria that met the selected severity level (same tests as checkSeverityLevel),
+      //so the working never claims a value is in a range it is not
+      const { pHRange, bicarbonateBelow } = config.severity[val];
+      const criteriaMet = [];
+      if (data.pH < pHRange.upper && data.pH >= pHRange.lower)
+        criteriaMet.push(
+          `pH [${data.pH}] is [>=${pHRange.lower} and <${pHRange.upper}]`
+        );
+      if (
+        typeof data.bicarbonate === "number" &&
+        data.bicarbonate < bicarbonateBelow
+      )
+        criteriaMet.push(
+          `bicarbonate [${data.bicarbonate}] is [<${bicarbonateBelow}mmol/L]`
+        );
+      return `${criteriaMet.join(" and ")} ==> ${val}`;
     };
 
     return {
@@ -92,205 +175,116 @@ const calculateVariables = (data) => {
   const severity = calculateSeverity();
 
   /**
-   * Calculates the bolus volume based on patient weight and a given mL/kg rate.
-   * @returns {Object} - An object containing the bolus volume, formula, limit, and other details.
+   * Calculates a weight-based volume with a maximum (shock bolus, initial fluids).
+   * @param {number} mlsPerKg - Volume per kg of weight used.
+   * @param {number} cap - Maximum volume in mL.
+   * @returns {Object} - val, mlsPerKg, cap, isCapped, formula, limit and working.
    */
-  const calculateBolusVolume = () => {
-    const weight = data.weight;
-    const mlsPerKg = config.mlsPerKg.bolus;
-    const cap = config.caps.bolus;
-
-    // Calculate the uncapped bolus volume based on mL/kg.
-    const uncapped = weight * mlsPerKg;
-
-    // Checks if the uncapped bolus volume exceeds the cap.
+  const calculateCappedVolume = (mlsPerKg, cap) => {
+    const uncapped = w * mlsPerKg;
     const isCapped = uncapped > cap;
-
-    // Select the bolus volume to use between capped or uncapped volumes.
     const val = isCapped ? cap : uncapped;
 
-    // Generate string showing formula used to calculate the bolus volume.
-    const formula = `[${mlsPerKg}mL/kg] x [Patient weight (kg)]`;
-
-    // Generate string showing the bolus volume cap with units.
+    const formula = `[${mlsPerKg}mL/kg] x [Weight used (kg)]`;
     const limit = `${cap}mL`;
-
-    // Generate string showing working calculation for the bolus volume.
-    const working = `[${mlsPerKg}mL/kg] x [${weight.toFixed(1)}kg] = ${
-      isCapped ? "<s>" : ""
-    }${uncapped.toFixed(0)}mL${isCapped ? "</s>" : ""} ${
-      isCapped ? "(exceeds limit)" : ""
-    }`;
+    const working = isCapped
+      ? `[${mlsPerKg}mL/kg] x [${kg(w)}] = <s>${uncapped.toFixed(
+          0
+        )}mL</s> (exceeds limit) ==> ${cap}mL`
+      : `[${mlsPerKg}mL/kg] x [${kg(w)}] = ${uncapped.toFixed(0)}mL`;
 
     return {
       val,
       mlsPerKg,
+      cap,
       isCapped,
       formula,
       limit,
       working,
     };
   };
-  const bolusVolume = calculateBolusVolume();
+
+  // Shock bolus: given only if shocked (the pathway decides); never subtracted from the deficit.
+  const shockBolusVolume = calculateCappedVolume(
+    config.mlsPerKg.shockBolus,
+    config.maxVolumes.shockBolus
+  );
+
+  // Initial fluids: subtracted from the deficit unless shocked.
+  const initialFluidsVolume = calculateCappedVolume(
+    config.mlsPerKg.initialFluids,
+    config.maxVolumes.initialFluids
+  );
 
   /**
-   * Calculates the fluid deficit based on the severity of the condition and patient data.
-   * @returns {Object} - An object containing deficit percentage, volume, and rate calculations.
+   * Calculates the fluid deficit based on the severity of the condition and the weight used.
+   * @returns {Object} - An object containing deficit percentage, volume, volume less initial fluids and rate.
    */
   const calculateDeficit = () => {
-    const pH = data.pH;
-    const bicarbonate = data.bicarbonate;
     /**
      * Determines the deficit percentage based on severity.
      * @returns {Object} - An object containing the deficit percentage, formula, and working calculation.
      */
     const calculatePercentage = () => {
-      /**
-       * Gets the deficit percentage based on severity.
-       * @returns {number} - The deficit percentage.
-       */
-      const calculateVal = () => {
-        const severityMap = {
-          severe: config.severity.severe.deficitPercentage,
-          moderate: config.severity.moderate.deficitPercentage,
-          mild: config.severity.mild.deficitPercentage,
-        };
-        if (severityMap.hasOwnProperty(severity.val)) {
-          return severityMap[severity.val];
-        } else {
-          throw new Error(
-            `Unable to select deficit percentage using severity rating [${severity.val}]`
-          );
-        }
+      const severityMap = {
+        severe: config.severity.severe.deficitPercentage,
+        moderate: config.severity.moderate.deficitPercentage,
+        mild: config.severity.mild.deficitPercentage,
       };
-      const val = calculateVal();
-
-      /**
-       * Provides the formula used to determine the deficit percentage.
-       * @returns {string} - The formula for determining deficit percentage.
-       */
-      const calculateFormula = () =>
-        `Severity [mild] ==> ${config.severity.mild.deficitPercentage}%<br>Severity [moderate] ==> ${config.severity.moderate.deficitPercentage}%<br>Severity [severe] ==> ${config.severity.severe.deficitPercentage}%`;
-
-      /**
-       * Shows the working calculation for the deficit percentage.
-       * @returns {string} - A string showing the detailed calculation.
-       */
-      const calculateWorking = () => {
-        return `Severity [${severity.val}] ==> ${val}%`;
-      };
+      if (!severityMap.hasOwnProperty(severity.val)) {
+        throw new Error(
+          `Unable to select deficit percentage using severity rating [${severity.val}]`
+        );
+      }
+      const val = severityMap[severity.val];
 
       return {
-        val: val,
-        formula: calculateFormula(),
-        working: calculateWorking(),
+        val,
+        formula: `Severity [mild] ==> ${config.severity.mild.deficitPercentage}%<br>Severity [moderate] ==> ${config.severity.moderate.deficitPercentage}%<br>Severity [severe] ==> ${config.severity.severe.deficitPercentage}%`,
+        working: `Severity [${severity.val}] ==> ${val}%`,
       };
     };
     const percentage = calculatePercentage();
 
     /**
-     * Calculates the deficit volume based on the deficit percentage and patient weight.
-     * @returns {Object} - An object containing deficit volume, formula, limit, working calculation, and capped status.
+     * Calculates the deficit volume (no maximum).
+     * @returns {Object} - An object containing deficit volume, formula and working calculation.
      */
     const calculateVolume = () => {
-      const capsMap = {
-        5: config.caps.deficit5,
-        10: config.caps.deficit10,
-      };
-
-      // Calculate the uncapped deficit volume.
-      const uncapped = percentage.val * weight * 10;
-
-      /**
-       * Provides the capped deficit volume limit.
-       * @returns {number|boolean} - The capped deficit volume in mL or false if unable to select the cap.
-       */
-      const calculateCapped = () => {
-        if (capsMap.hasOwnProperty(percentage.val)) {
-          return capsMap[percentage.val];
-        } else {
-          throw new Error(
-            `Unable to select deficit volume cap using deficit percentage [${percentage.val}].`
-          );
-        }
-      };
-      const capped = calculateCapped();
-
-      // Check if the uncapped deficit volume exceeds the cap.
-      const isCapped = uncapped > capped;
-
-      // Calculate the deficit volume to use, selecting between capped or uncapped volumes.
-      const val = isCapped ? capped : uncapped;
-
-      // Generate string showing formula used to calculate the deficit volume.
-      const formula = "[Deficit percentage] x [Patient weight] x 10";
-
-      /**
-       * Generate string showing deficit volume limit based on percentage.
-       * @returns {string} - The deficit volume limit in mL.
-       */
-      const calculateLimit = () => {
-        if (capsMap.hasOwnProperty(percentage.val)) {
-          return `${capsMap[percentage.val]} mL (for ${
-            percentage.val
-          }% deficit)`;
-        } else {
-          throw new Error(
-            `Unable to generate deficit volume limit string using deficit percentage [${percentage.val}].`
-          );
-        }
-      };
-
-      /**
-       * Shows the working calculation for the deficit volume.
-       * @returns {string} - A string showing the detailed calculation.
-       */
-      const working = `[${percentage.val}%] x [${weight.toFixed(
-        1
-      )} kg] x 10 = ${isCapped ? "<s>" : ""}${uncapped.toFixed(0)}mL${
-        isCapped ? "</s>" : ""
-      } ${isCapped ? "(exceeds limit)" : ""}`;
-
+      const val = percentage.val * w * 10;
       return {
         val,
-        formula,
-        limit: calculateLimit(),
-        working: working,
-        isCapped: isCapped,
+        formula: "[Deficit percentage] x [Weight used (kg)] x 10",
+        working: `[${percentage.val}%] x [${kg(w)}] x 10 = ${val.toFixed(
+          0
+        )}mL`,
       };
     };
     const volume = calculateVolume();
 
     /**
-     * Calculates the deficit volume less the bolus volume.
-     * @returns {Object} - An object containing the volume less bolus, bolus to subtract, formula, and working calculation.
+     * Calculates the deficit volume less the initial fluids volume (not subtracted if shocked).
+     * @returns {Object} - An object containing the volume, initial fluids subtracted, formula and working.
      */
-    const calculateVolumeLessBolus = () => {
-      // Calculate the bolus volume to subtract based on clinical shock status.
-      const bolusToSubtract = data.shockPresent ? 0 : bolusVolume.val;
-
-      // Provides the deficit volume less bolus.
-      const val = volume.val - bolusToSubtract;
-
-      // Generate string showing formula used to calculate the volume less bolus.
-      const formula = `[Deficit volume] - [${config.mlsPerKg.bolus}mL/kg bolus (only for non-shocked patients)]`;
-
-      /**
-       * Shows the working calculation for the volume less bolus.
-       * @returns {string} - A string showing the detailed calculation.
-       */
-      const working = `[${volume.val.toFixed(
-        0
-      )}mL] - [${bolusToSubtract.toFixed(0)}mL] = ${val.toFixed(0)}mL`;
+    const calculateVolumeLessInitialFluids = () => {
+      const initialFluidsToSubtract = data.shockPresent
+        ? 0
+        : initialFluidsVolume.val;
+      const val = volume.val - initialFluidsToSubtract;
 
       return {
-        bolusToSubtract,
         val,
-        formula,
-        working,
+        initialFluidsToSubtract,
+        formula:
+          "[Deficit volume] - [Initial fluids volume (not subtracted if shocked)]",
+        working: `[${volume.val.toFixed(
+          0
+        )}mL] - [${initialFluidsToSubtract.toFixed(0)}mL${
+          data.shockPresent ? " (shocked)" : ""
+        }] = ${val.toFixed(0)}mL`,
       };
     };
-    const volumeLessBolus = calculateVolumeLessBolus();
+    const volumeLessInitialFluids = calculateVolumeLessInitialFluids();
 
     /**
      * Calculates the rate at which the fluid deficit should be replaced.
@@ -298,128 +292,68 @@ const calculateVariables = (data) => {
      */
     const calculateRate = () => {
       const replacementDuration = config.deficitReplacementDuration;
-      //Calculate the fluid replacement rate in mL/hour.
-      const val = volumeToRate(volumeLessBolus.val, replacementDuration);
-
-      // Generate string showing the formula used to calculate the fluid replacement rate.
-      const formula =
-        "[Deficit volume less bolus] ÷ [deficit replacement duration in hours]";
-
-      // Generate string showing the working calculation for the fluid replacement rate.
-      const working = `[${volumeLessBolus.val.toFixed(
-        0
-      )}mL] ÷ [${replacementDuration} hours] = ${val.toFixed(1)}mL/hour`;
+      const val = volumeToRate(volumeLessInitialFluids.val, replacementDuration);
 
       return {
         val,
-        formula,
-        working,
+        formula:
+          "[Deficit volume less initial fluids] ÷ [deficit replacement duration in hours]",
+        working: `[${volumeLessInitialFluids.val.toFixed(
+          0
+        )}mL] ÷ [${replacementDuration} hours] = ${val.toFixed(1)}mL/hour`,
       };
     };
 
     return {
-      percentage: percentage,
-      volume: volume,
-      volumeLessBolus: volumeLessBolus,
+      percentage,
+      volume,
+      volumeLessInitialFluids,
       rate: calculateRate(),
     };
   };
   const deficit = calculateDeficit();
 
   /**
-   * Calculates the daily maintenance fluid volume and rate based on patient weight.
+   * Calculates the daily maintenance fluid volume (Holliday–Segar, no maximum) and rate.
    * @returns {Object} - An object containing maintenance volume and rate.
    */
   const calculateMaintenance = () => {
-    /**
-     * Calculates the daily maintenance volume based on patient weight.
-     * @returns {Object} - An object containing the volume, formula, limit, and working calculation.
-     */
     const calculateVolume = () => {
-      const cap = config.caps.maintenance;
-      /**
-       * Calculates the uncapped maintenance volume.
-       * @returns {number} - The uncapped maintenance volume in mL.
-       */
-      const calculateUncapped = () => {
-        if (weight < 10) return weight * 100;
-        if (weight < 20) return (weight - 10) * 50 + 1000;
-        return (weight - 20) * 20 + 1500;
-      };
-      const uncapped = calculateUncapped();
-
-      // Check if the uncapped maintenance volume exceeds the cap.
-      const isCapped = uncapped > cap;
-
-      // Calculate the maintenance volume to use, selecting between capped or uncapped volumes.
-      const val = isCapped ? cap : uncapped;
-
-      /**
-       * Provides the formula used to calculate the maintenance volume.
-       * @returns {string} - The formula for calculating the maintenance volume.
-       */
-      const calculateFormula = () => {
-        if (weight < 10) return "[Weight (kg)] x 100";
-        if (weight < 20) return "1000 + [(Weight (kg) - 10) x 50]";
-        return "1500 + [(Weight (kg) - 20) x 20]";
-      };
-
-      // Generate string showing the maintenance volume limit.
-      const limit = `${cap} mL`;
-
-      /**
-       * Shows the working calculation for the maintenance volume.
-       * @returns {string} - A string showing the detailed calculation.
-       */
-      const calculateWorking = () => {
-        const formatResult = (calculation) =>
-          `${calculation} = ${isCapped ? "<s>" : ""}${uncapped.toFixed(0)}mL${
-            isCapped ? "</s>" : ""
-          } ${isCapped ? "(exceeds limit)" : ""}`;
-
-        if (weight < 10) {
-          return formatResult(`[${weight.toFixed(1)}kg] x 100`);
-        } else if (weight < 20) {
-          return formatResult(`1000 + [(${weight.toFixed(1)}kg - 10) x 50]`);
-        } else {
-          return formatResult(`1500 + [(${weight.toFixed(1)}kg - 20) x 20]`);
-        }
-      };
-
+      let val, formula, calculation;
+      if (w < 10) {
+        val = w * 100;
+        formula = "[Weight used (kg)] x 100";
+        calculation = `[${kg(w)}] x 100`;
+      } else if (w < 20) {
+        val = (w - 10) * 50 + 1000;
+        formula = "1000 + [(Weight used (kg) - 10) x 50]";
+        calculation = `1000 + [(${kg(w)} - 10) x 50]`;
+      } else {
+        val = (w - 20) * 20 + 1500;
+        formula = "1500 + [(Weight used (kg) - 20) x 20]";
+        calculation = `1500 + [(${kg(w)} - 20) x 20]`;
+      }
       return {
         val,
-        formula: calculateFormula(),
-        limit,
-        working: calculateWorking(),
+        formula,
+        working: `${calculation} = ${val.toFixed(0)}mL`,
       };
     };
     const volume = calculateVolume();
 
-    /**
-     * Calculates the daily maintenance fluid rate.
-     * @returns {Object} - An object containing the rate, formula, and working calculation.
-     */
     const calculateRate = () => {
-      // Calculate the daily maintenance fluid rate in mL/hour.
       const val = volume.val / 24;
-
-      // Generate string showing the formula used to calculate the daily maintenance fluid rate.
-      const formula = "[Daily maintenance volume] ÷ 24 hours";
-
-      // Generate string showing the working calculation for the daily maintenance fluid rate.
-      const working = `[${volume.val.toFixed(0)}mL] ÷ 24 hours = ${val.toFixed(
-        1
-      )}mL/hour`;
-
       return {
         val,
-        formula,
-        working,
+        formula: "[Daily maintenance volume] ÷ 24 hours",
+        working: `[${volume.val.toFixed(0)}mL] ÷ 24 hours = ${val.toFixed(
+          1
+        )}mL/hour`,
       };
     };
 
     return {
-      volume: volume,
+      volume,
       rate: calculateRate(),
     };
   };
@@ -430,173 +364,126 @@ const calculateVariables = (data) => {
    * @returns {Object} - An object containing the calculated rate value, formula, and working calculation.
    */
   const calculateStartingFluidRate = () => {
-    // Calculate the total starting fluid rate.
     const val = deficit.rate.val + maintenance.rate.val;
-
-    // Generate string showing the formula used to calculate the starting fluid rate.
-    const formula = "[Deficit replacement rate] + [Maintenance rate]";
-
-    // Generate string showing the working calculation for the starting fluid rate.
-    const working = `[${deficit.rate.val.toFixed(
-      1
-    )}mL/hour] + [${maintenance.rate.val.toFixed(1)}mL/hour] = ${val.toFixed(
-      1
-    )}mL/hour`;
-
     return {
       val,
-      formula,
-      working,
+      formula: "[Deficit replacement rate] + [Maintenance rate]",
+      working: `[${deficit.rate.val.toFixed(
+        1
+      )}mL/hour] + [${maintenance.rate.val.toFixed(
+        1
+      )}mL/hour] = ${val.toFixed(1)}mL/hour`,
     };
   };
 
   /**
-   * Calculates the insulin rate based on patient weight and selected insulin rate.
-   * @returns {Object} - An object containing the calculated insulin rate, formula, limit, and working calculation.
+   * Calculates the restricted fluid rate to use after treatment for cerebral oedema:
+   * the sum of 50% of the maintenance rate plus the deficit (less initial fluids)
+   * replaced over 72 hours instead of 48. Calculated from the starting values: it
+   * does not account for fluid already given before cerebral oedema was treated.
+   * @returns {Object} - val, maintenancePercentage, deficitReplacementDuration,
+   * deficitRate, maintenanceRate, formula and working.
+   */
+  const calculateCerebralOedemaFluidRate = () => {
+    const { maintenancePercentage, deficitReplacementDuration } =
+      config.cerebralOedemaFluids;
+    const deficitRate = volumeToRate(
+      deficit.volumeLessInitialFluids.val,
+      deficitReplacementDuration
+    );
+    const maintenanceRate =
+      (maintenance.rate.val * maintenancePercentage) / 100;
+    const val = deficitRate + maintenanceRate;
+    return {
+      val,
+      maintenancePercentage,
+      deficitReplacementDuration,
+      deficitRate,
+      maintenanceRate,
+      formula: `([Deficit volume less initial fluids] ÷ ${deficitReplacementDuration} hours) + (${maintenancePercentage}% x [Maintenance rate])`,
+      working: `([${deficit.volumeLessInitialFluids.val.toFixed(
+        0
+      )}mL] ÷ ${deficitReplacementDuration} hours = ${deficitRate.toFixed(
+        1
+      )}mL/hour) + (${maintenancePercentage}% x [${maintenance.rate.val.toFixed(
+        1
+      )}mL/hour] = ${maintenanceRate.toFixed(1)}mL/hour) = ${val.toFixed(
+        1
+      )}mL/hour`,
+    };
+  };
+
+  /**
+   * Calculates the insulin rate (fixed Units/kg/hour, no maximum).
+   * @returns {Object} - An object containing the insulin rate, formula and working calculation.
    */
   const calculateInsulinRate = () => {
-    const insulinCapsMap = {
-      0.05: config.caps.insulin005,
-      0.1: config.caps.insulin01,
-    };
-
-    // Calculate the uncapped insulin rate based on patient weight and insulin rate.
-    const uncapped = data.insulinRate * weight;
-
-    /**
-     * Determines the capped insulin rate based on the selected insulin rate option.
-     * @returns {number} - The capped insulin rate in Units/hour.
-     */
-    const calculateCapped = () => {
-      if (insulinCapsMap.hasOwnProperty(data.insulinRate)) {
-        return insulinCapsMap[data.insulinRate];
-      } else {
-        throw new Error(
-          `Unable to select insulin rate capped using insulin rate [${data.insulinRate}].`
-        );
-      }
-    };
-    const capped = calculateCapped();
-
-    // Check if the uncapped insulin rate exceeds the cap.
-    const isCapped = uncapped > capped;
-
-    // Calculate the insulin rate to use, selecting between capped or uncapped rates.
-    const val = isCapped ? capped : uncapped;
-
-    // Generate string showing the formula used to calculate the insulin rate.
-    const formula = "[Insulin rate (Units/kg/hour)] x [Patient weight]";
-
-    // Generate string showing the limit for the insulin rate based on the selected option.
-    const limit = `${capped} Units/hour (for ${data.insulinRate} Units/kg/hour)`;
-
-    // Generate string showing the working calculation for the insulin rate.
-    const working = `[${data.insulinRate} Units/kg/hour] x [${weight.toFixed(
-      1
-    )}kg] = ${isCapped ? "<s>" : ""}${uncapped.toFixed(2)} Units/hour${
-      isCapped ? "</s>" : ""
-    } ${isCapped ? "(exceeds limit)" : ""}`;
-
+    const unitsPerKgPerHour = config.insulin.unitsPerKgPerHour;
+    const val = unitsPerKgPerHour * w;
     return {
       val,
-      isCapped,
-      formula,
-      limit,
-      working,
+      unitsPerKgPerHour,
+      formula: `[${unitsPerKgPerHour} Units/kg/hour] x [Weight used (kg)]`,
+      working: `[${unitsPerKgPerHour} Units/kg/hour] x [${kg(
+        w
+      )}] = ${val.toFixed(2)} Units/hour`,
     };
   };
 
   /**
-   * Calculates the glucose bolus volume based on patient weight and a given mL/kg.
-   * @returns {Object} - An object containing the calculated volume, formula, limit, and working calculation.
+   * Calculates a weight-based volume with no maximum (glucose bolus, HHS bolus, hypertonic saline).
+   * @param {number} mlsPerKg - Volume per kg of weight used.
+   * @returns {Object} - val, mlsPerKg, formula and working.
    */
-  const calculateGlucoseBolusVolume = () => {
-    const mlsPerKg = config.mlsPerKg.glucose;
-    const cap = config.caps.glucoseBolus;
-
-    // Calculate the uncapped glucose bolus volume based on mL/kg.
-    const uncapped = weight * mlsPerKg;
-
-    // Check if the uncapped glucose bolus volume exceeds the cap.
-    const isCapped = uncapped > cap;
-
-    // Calculate the glucose bolus volume to use, selecting between capped or uncapped volumes.
-    const val = isCapped ? cap : uncapped;
-
-    // Generate string showing the formula used to calculate the glucose bolus volume.
-    const formula = `[${mlsPerKg}mL/kg] x [Patient weight (kg)]`;
-
-    // Generate string showing the glucose bolus volume limit.
-    const limit = `${cap}mL`;
-
-    // Generate string showing the working calculation for the glucose bolus volume.
-    const working = `[${mlsPerKg}mL/kg] x [${weight.toFixed(1)}kg] = ${
-      isCapped ? "<s>" : ""
-    }${uncapped.toFixed(0)}mL${isCapped ? "</s>" : ""} ${
-      isCapped ? "(exceeds limit)" : ""
-    }`;
-
+  const calculateUncappedVolume = (mlsPerKg) => {
+    const val = w * mlsPerKg;
     return {
       val,
       mlsPerKg,
-      isCapped,
-      formula,
-      limit,
-      working,
+      formula: `[${mlsPerKg}mL/kg] x [Weight used (kg)]`,
+      working: `[${mlsPerKg}mL/kg] x [${kg(w)}] = ${val.toFixed(0)}mL`,
     };
   };
 
   /**
-   * Calculates the HHS bolus volume based on patient weight and a given mL/kg.
-   * @returns {Object} - An object containing the calculated volume, formula, limit, and working calculation.
+   * Calculates the mannitol dose range in grams.
+   * @returns {Object} - min, max, gramsPerKg, formula and working.
    */
-  const calculateHhsBolusVolume = () => {
-    const mlsPerKg = config.mlsPerKg.hhs;
-    const cap = config.caps.hhsBolus;
-
-    // Calculate the uncapped HHS bolus volume based on mL/kg.
-    const uncapped = weight * mlsPerKg;
-
-    // Check if the uncapped HHS bolus volume exceeds the cap.
-    const isCapped = uncapped > cap;
-
-    // Calculate the HHS bolus volume to use, selecting between capped or uncapped volumes.
-    const val = isCapped ? cap : uncapped;
-
-    // Generate string showing the formula used to calculate the HHS bolus volume.
-    const formula = `[${mlsPerKg}mL/kg] x [Patient weight (kg)]`;
-
-    // Generate string showing the HHS bolus volume limit.
-    const limit = `${cap}mL`;
-
-    // Shows the working calculation for the HHS bolus volume.
-    const working = `[${mlsPerKg}mL/kg] x [${weight.toFixed(1)}kg] = ${
-      isCapped ? "<s>" : ""
-    }${uncapped.toFixed(0)}mL${isCapped ? "</s>" : ""} ${
-      isCapped ? "(exceeds limit)" : ""
-    }`;
-
+  const calculateMannitolDose = () => {
+    const gramsPerKg = config.mannitol.gramsPerKg;
+    const [minPerKg, maxPerKg] = gramsPerKg;
+    const min = minPerKg * w;
+    const max = maxPerKg * w;
     return {
-      val,
-      mlsPerKg,
-      isCapped,
-      formula,
-      limit,
-      working,
+      min,
+      max,
+      gramsPerKg,
+      formula: `[${minPerKg}g/kg] x [Weight used (kg)] to [${maxPerKg}g/kg] x [Weight used (kg)]`,
+      working: `[${minPerKg}g/kg] x [${kg(w)}] = ${min.toFixed(
+        1
+      )}g to [${maxPerKg}g/kg] x [${kg(w)}] = ${max.toFixed(1)}g`,
     };
   };
 
   return {
+    guidelineVersion: config.guidelineVersion,
+    weight,
     severity,
-    bolusVolume,
+    shockBolusVolume,
+    initialFluidsVolume,
     deficit,
     maintenance,
     startingFluidRate: calculateStartingFluidRate(),
+    cerebralOedemaFluidRate: calculateCerebralOedemaFluidRate(),
     insulinRate: calculateInsulinRate(),
-    glucoseBolusVolume: calculateGlucoseBolusVolume(),
-    hhsBolusVolume: calculateHhsBolusVolume(),
-    errors: errors,
+    glucoseBolusVolume: calculateUncappedVolume(config.mlsPerKg.glucoseBolus),
+    hhsBolusVolume: calculateUncappedVolume(config.mlsPerKg.hhsBolus),
+    hypertonicSalineVolume: calculateUncappedVolume(
+      config.mlsPerKg.hypertonicSaline
+    ),
+    mannitolDose: calculateMannitolDose(),
+    errors,
   };
 };
 
-module.exports = { calculateVariables };
+module.exports = { calculateVariables, lookupWeightLimit3SD };

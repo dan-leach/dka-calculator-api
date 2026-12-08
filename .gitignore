@@ -1,3 +1,14 @@
 node_modules
 private/
 imd.sqlite3
+
+# local development secrets (only .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# generated synthetic IMD fixture
+db/fixtures/*.sqlite3
+
+# Draft guideline reference documents (local reference only, unpublished: never commit)
+docs/*.docx

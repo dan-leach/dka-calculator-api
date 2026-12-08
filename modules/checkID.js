@@ -1,4 +1,4 @@
-const mysql = require("mysql2/promise");
+const { getConnection } = require("./db");
 const config = require("../config");
 
 /**
@@ -7,13 +7,9 @@ const config = require("../config");
  * @returns {Promise<Object>} - The fetched data containing auditID and patientHash.
  */
 async function checkID(auditID) {
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.selectUser,
-      password: process.env.selectKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("select");
     const sql = `SELECT * FROM ${
       process.env.NODE_ENV === "development"
         ? config.api.tables.calculateDev

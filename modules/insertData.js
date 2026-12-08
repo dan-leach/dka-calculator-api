@@ -1,4 +1,4 @@
-const mysql = require("mysql2/promise");
+const { getConnection } = require("./db");
 const config = require("../config");
 
 /**
@@ -17,13 +17,9 @@ async function insertCalculateData(
   patientHash,
   clientIP
 ) {
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.insertUser,
-      password: process.env.insertKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("insert");
 
     // Prepare SQL statement
     const sql = `
@@ -72,13 +68,9 @@ async function insertCalculateData(
  * @throws {Error} If an error occurs during the database operation.
  */
 async function insertUpdateData(data, encryptedData, clientIP) {
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.insertUser,
-      password: process.env.insertKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("insert");
 
     // Prepare SQL statement for update
     const sql = `INSERT INTO ${
@@ -135,13 +127,9 @@ async function insertUpdateData(data, encryptedData, clientIP) {
  * @throws {Error} If an error occurs during the database operation.
  */
 async function insertHashData(patientHash, auditID) {
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.insertUser,
-      password: process.env.insertKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("insert");
 
     // Prepare SQL statement for update
     const sql = `
@@ -176,13 +164,9 @@ async function insertHashData(patientHash, auditID) {
 }
 
 async function insertSodiumOsmoData(data, calculations, clientIP) {
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.insertUser,
-      password: process.env.insertKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("insert");
 
     // Prepare SQL statement for update
     const sql = `INSERT INTO ${

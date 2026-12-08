@@ -4,7 +4,15 @@
   "description": "API for the DKA Calculator web app client",
   "main": "index.js",
   "scripts": {
-    "test": "test"
+    "start": "node index.js",
+    "dev": "cross-env NODE_ENV=development nodemon --watch index.js --watch modules --watch config.json index.js",
+    "setup": "node scripts/setup-env.js && node scripts/build-imd-fixture.js",
+    "imd:fixture": "node scripts/build-imd-fixture.js",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d --wait db",
+    "db:seed": "cross-env NODE_ENV=development node scripts/seed.js",
+    "test": "node scripts/run-tests.js"
   },
   "repository": {
     "type": "git",
@@ -27,11 +35,15 @@
   "dependencies": {
     "body-parser": "^1.20.2",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.19.2",
     "express-validator": "^7.1.0",
-    "mysql": "^2.18.1",
     "mysql2": "^3.11.0",
     "nodemailer": "^6.10.0",
     "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "nodemon": "^3.1.14"
   }
 }

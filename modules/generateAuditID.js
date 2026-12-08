@@ -1,4 +1,4 @@
-const mysql = require("mysql2/promise");
+const { getConnection } = require("./db");
 const config = require("../config");
 
 const permittedChars = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -10,13 +10,9 @@ const permittedChars = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 async function generateAuditID() {
   let auditID;
   let isUnique = false;
+  let connection;
   try {
-    const connection = await mysql.createConnection({
-      host: "localhost",
-      user: process.env.selectUser,
-      password: process.env.selectKey,
-      database: "dkacalcu_dka_database",
-    });
+    connection = await getConnection("select");
     while (!isUnique) {
       auditID = generateRandomID(6, permittedChars);
       const [rows] = await connection.execute(

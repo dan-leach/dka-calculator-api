@@ -12,6 +12,9 @@
  * @requires ./modules/handleError - Error logging and notifications
  */
 
+//load .env (local development only) and apply safety checks before anything reads process.env
+require("./modules/loadEnv");
+
 const express = require("express");
 var cors = require("cors");
 const bodyParser = require("body-parser");
@@ -72,7 +75,8 @@ app.get("/", (req, res) => {
  */
 app.get("/config", (req, res) => {
   try {
-    const config = require("./config.json");
+    //clone so the cached config.json module shared with other modules is not mutated
+    const config = structuredClone(require("./config.json"));
 
     config.api.version = process.env.version;
     config.api.lastUpdated = process.env.lastUpdated;
@@ -105,7 +109,6 @@ app.get("/config", (req, res) => {
  * @description This endpoint receives a POST request with validated patient and episode data, performs necessary
  * calculations, checks data against predefined rules, and saves it in the database. The endpoint:
  * - Validates the request data using `calculateRules` and `validateRequest` middlewares.
- * - Checks if the patient's weight is within limits or if an override is allowed.
  * - Calculates derived values based on input data and checks for errors.
  * - Hashes sensitive patient data and retrieves IMD (Index of Multiple Deprivation) decile data based on postcode.
  * - Generates a unique audit ID and stores the calculated data in the database.
@@ -114,7 +117,6 @@ app.get("/config", (req, res) => {
  * @requires ./modules/generateAuditID - Module for generating unique audit IDs.
  * @requires ./modules/insertData - Module for database insertion of calculation data.
  * @requires ./modules/getImdDecile - Module to retrieve IMD decile based on patient postcode.
- * @requires ./modules/checkWeightWithinLimit - Module to verify if patient weight is within limits.
  * @requires ./modules/encrypt - Module for encrypting calculated data before storage.
  *
  * @param {object} req - The request object, with validated data and IP address.
@@ -131,39 +133,19 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
     const { generateAuditID } = require("./modules/generateAuditID");
     const { insertCalculateData } = require("./modules/insertData");
     const { getImdDecile } = require("./modules/getImdDecile");
-    const {
-      checkWeightWithinLimit,
-    } = require("./modules/checkWeightWithinLimit");
     const { encrypt } = require("./modules/encrypt");
 
     //get the validated data
     const data = matchedData(req);
 
-    if (!data.retrospectiveEpisode) {
-      //check the weight is within limits or override is true
-      const check = checkWeightWithinLimit(data);
-      try {
-        if (!check.pass) {
-          throw new Error(check.error);
-        }
-      } catch (error) {
-        handleError(
-          error,
-          400,
-          "/calculate",
-          "Check weight within limit failed",
-          res
-        );
-      }
-    }
-
-    //limit decimal age to 2 decimal places after checkWeighWithinLimit
-    data.patientAge = data.patientAge.toFixed(2);
+    //weights outside ±2SD for age are not rejected: the client advises the user to double
+    //check the weight. Only the hard limits (config.validation.weight) apply, in the validator.
 
     //get the IP address of the client request
     const clientIP = req.ip;
 
     //perform the calculations and check for errors
+    //(uses the unrounded age, so the +3SD weight row matches the client's)
     let calculations;
     if (!data.retrospectiveEpisode) {
       calculations = calculateVariables(data);
@@ -179,10 +161,17 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
           "Failed to perform calculations",
           res
         );
+        return; //stop processing: the episode must not be stored
       }
     } else {
       calculations = "not done for retrospective episodes";
     }
+
+    //limit decimal age to 2 decimal places for storage, after calculateVariables
+    data.patientAge = data.patientAge.toFixed(2);
+
+    //values taken from the calculations; null for retrospective episodes (no calculations are done)
+    const calculated = typeof calculations === "object";
 
     //set undefined optional values to null
     data.bicarbonate = data.bicarbonate || null;
@@ -212,14 +201,18 @@ app.post("/calculate", calculateRules, validateRequest, async (req, res) => {
       patientSex: data.patientSex,
       pH: data.pH,
       weight: data.weight,
+      weightUsed: calculated ? calculations.weight.used : null,
+      guidelineVersion: calculated ? calculations.guidelineVersion : null,
       calculations: calculations,
       bicarbonate: data.bicarbonate,
       glucose: data.glucose,
       ketones: data.ketones,
-      weightLimitOverride: data.weightLimitOverride,
-      use2SD: data.use2SD,
+      //the weight-limit override was removed (08/12/2026): stored as null for new episodes
+      weightLimitOverride: null,
       shockPresent: data.shockPresent,
-      insulinRate: data.insulinRate,
+      insulinRate: calculated
+        ? calculations.insulinRate.unitsPerKgPerHour
+        : null,
       preExistingDiabetes: data.preExistingDiabetes,
       insulinDeliveryMethod: data.insulinDeliveryMethod,
       ethnicGroup: data.ethnicGroup,
@@ -283,7 +276,19 @@ app.get("/decrypt", async (req, res) => {
   try {
     const { decrypt } = require("./modules/decrypt");
 
-    decrypt(req.query.decryptID, req.query.centre, req.query.includeTests);
+    //query string values are strings, so "false" must not be treated as truthy
+    const queryFlag = (value) => value === "true" || value === "1";
+
+    //decrypt runs in the background; catch failures so they are logged rather
+    //than becoming an unhandled rejection that terminates the process
+    decrypt(
+      req.query.decryptID,
+      req.query.centre,
+      queryFlag(req.query.includeTests),
+      queryFlag(req.query.forceLiveTables)
+    ).catch((error) =>
+      handleError(error, 500, "/decrypt", "Decrypt run failed", null)
+    );
 
     res.json("Decrypt run");
   } catch (error) {
@@ -406,6 +411,7 @@ app.post(
     try {
       const { insertHashData } = require("./modules/insertData");
       const { checkID } = require("./modules/checkID");
+      const { centreMatches } = require("./modules/centres");
 
       //get the submitted data that passed validation
       const data = matchedData(req);
@@ -433,9 +439,10 @@ app.post(
       }
 
       //check the treating centre and episode date match the audit ID
+      //(the centre also matches if the episode was stored under one of its previous names)
       const protocolStartDate = new Date(data.protocolStartDate);
       if (
-        check.centre !== data.centre ||
+        !centreMatches(check.centre, data.centre) ||
         check.clientDatetime.getFullYear() !==
           protocolStartDate.getFullYear() ||
         check.clientDatetime.getMonth() !== protocolStartDate.getMonth() ||
@@ -541,8 +548,10 @@ app.post("/update", updateRules, validateRequest, async (req, res) => {
     //get the IP address of the client request
     const clientIP = req.ip;
 
-    //get the imdDecile from the postcode
-    const imdDecile = await getImdDecile(data.patientPostcode);
+    //get the imdDecile from the postcode (optional: the user may opt out of providing one)
+    const imdDecile = data.patientPostcode
+      ? await getImdDecile(data.patientPostcode)
+      : null;
 
     const encryptedData = encrypt({
       imdDecile,
@@ -643,13 +652,14 @@ app.use("*", (req, res) => {
  * @function listen
  * @summary Starts the Express server.
  *
- * @description This function starts the Express server on the specified port (3000).
+ * @description This function starts the Express server on process.env.PORT (default 3000), optionally bound
+ * to process.env.HOST (default: all interfaces, as before).
  * Once the server is running, it listens for incoming requests and logs a message to the console indicating the server's status.
- *
- * @param {number} 3000 - The port number the server listens on.
  *
  * @returns {void}
  */
-app.listen(3000, () => {
-  console.log("Server is running on port 3000");
+const port = Number(process.env.PORT) || 3000;
+const host = process.env.HOST || undefined;
+app.listen(port, host, () => {
+  console.log(`Server is running on port ${port}`);
 });

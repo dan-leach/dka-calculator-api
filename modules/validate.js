@@ -125,7 +125,29 @@ const calculateRules = [
     })
     .withMessage(
       `pH must be in range ${config.validation.pH.min} to ${config.validation.pH.max}.`
-    ),
+    )
+    .bail()
+    .custom((pH, { req }) => {
+      //at least one of pH or bicarbonate must meet the diagnostic threshold for DKA,
+      //using the mild severity limits from config.json (the least severe DKA grade)
+      const { pHRange, bicarbonateBelow } = config.severity.mild;
+      const bicarbonate = req.body.bicarbonate;
+      const pHMeetsThreshold = pH < pHRange.upper;
+      const bicarbonateMeetsThreshold =
+        typeof bicarbonate === "number" &&
+        Number.isFinite(bicarbonate) &&
+        bicarbonate < bicarbonateBelow;
+      if (!pHMeetsThreshold && !bicarbonateMeetsThreshold) {
+        throw new Error(
+          `pH of ${pH} and bicarbonate of ${
+            typeof bicarbonate === "number" ? bicarbonate + " mmol/L" : "[not provided]"
+          } does not meet the diagnostic threshold for DKA (pH below ${
+            pHRange.upper
+          } or bicarbonate below ${bicarbonateBelow} mmol/L).`
+        );
+      }
+      return true;
+    }),
 
   check("bicarbonate")
     .optional()
@@ -187,6 +209,14 @@ const calculateRules = [
     ),
 
   check("weight")
+    .custom((value) => {
+      //use custom validator as isFloat will accept numbers with string datatype
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new Error("Weight field must be data type [number].");
+      }
+      return true;
+    })
+    .bail()
     .isFloat({
       min: config.validation.weight.min,
       max: config.validation.weight.max,
@@ -195,24 +225,15 @@ const calculateRules = [
       `Weight must be a valid number between ${config.validation.weight.min} and ${config.validation.weight.max}.`
     ),
 
-  check("weightLimitOverride")
-    .isBoolean()
-    .withMessage("Weight limit override field must be data type [boolean]."),
+  //weightLimitOverride: no longer sent by the client (08/12/2026). It has no rule, so if an older
+  //client still sends it, matchedData drops it and it is ignored.
 
-  check("use2SD")
-    .isBoolean()
-    .withMessage("Used 2SD weight function field must be data type [boolean]."),
+  //use2SD and insulinRate (2021 guideline) are no longer validated: if an older
+  //client still sends them, matchedData drops them, so they are ignored
 
   check("shockPresent")
     .isBoolean()
     .withMessage("Clinical shock status field must be data type [boolean]."),
-
-  check("insulinRate")
-    .isFloat()
-    .withMessage("Insulin rate field must be data type [float].")
-    .bail()
-    .custom((value) => config.validation.insulinRate.options.includes(value))
-    .withMessage("Invalid insulin rate option provided."),
 
   check("preExistingDiabetes")
     .isBoolean()
